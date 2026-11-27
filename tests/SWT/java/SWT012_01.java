@@ -278,6 +278,17 @@ public class SWT012_01 extends SWTTestCase {
 		check(multi.getSelectionCount() == 1 && multi.isSelected(7), "setSelection(int[]) replaces it");
 		multi.deselectAll();
 		check(multi.getSelectionCount() == 0, "deselectAll");
+		for (int i = 0; i < 4; i++) new TableItem(multi, SWT.NONE);
+		multi.select(1, 10);
+		TableItem firstSelected = multi.getItem(1);
+		TableItem lastSelected = multi.getItem(10);
+		TableItem inserted = new TableItem(multi, SWT.NONE, 4);
+		int[] indices = multi.getSelectionIndices();
+		TableItem[] selected = multi.getSelection();
+		check(indices.length == 10 && indices[0] == 1 && indices[2] == 3 && indices[3] == 5 &&
+			indices[9] == 11 && !multi.isSelected(4), "inserting a row keeps the selected indices in table order");
+		check(selected[0] == firstSelected && selected[9] == lastSelected, "inserting a row keeps the selected items");
+		inserted.dispose();
 		multi.dispose();
 	}
 
@@ -539,6 +550,12 @@ public class SWT012_01 extends SWTTestCase {
 		check(after.x < before.x, "the table scrolls to the right: " + before.x + " -> " + after.x);
 		pump();
 		check(item.getBounds(1).x == after.x, "and stays scrolled when the messages that were waiting are read: " + item.getBounds(1).x);
+		Point tableSize = table.getSize();
+		table.setSize(tableSize.x, tableSize.y + 10);
+		table.setSize(tableSize.x, tableSize.y + 20);
+		check(item.getBounds(1).equals(after), "queued resizes preserve the row geometry and horizontal scroll when queried");
+		pump();
+		check(item.getBounds(1).equals(after), "queued resize messages leave the scrolled row in place");
 		clickTitle(table, title, after.x + 20);
 		pump();
 		check(counts[2][SELECT] == 3 && counts[0][SELECT] == 2, "a click on a scrolled title selects its column: " + counts[0][SELECT] + "," + counts[2][SELECT]);

@@ -56,7 +56,7 @@ public class Table extends Composite {
 	java.util.Vector columns;
 	Field implicit;
 	boolean [] slotUsed;
-	boolean refreshPending;
+	boolean refreshPending, refreshPosted;
 	/* The column that draws the images of the items, created with the first one */
 	int iconField;
 	/* The width that the container adds to the first field and to the others (null until measured for the font) */
@@ -344,7 +344,8 @@ void createItem (TableItem item, int index) {
 	ignoreSelect = true;
 	int count = send (OS.CM_INSERTRECORD, hItem, insert);
 	OS.free (insert);
-	if (count != 0 && (Tree.peek (hItem + Tree.REC_FLAGS) & OS.CRA_SELECTED) != 0) {
+	boolean selectedOnInsert = count != 0 && isRecordSelected (hItem);
+	if (selectedOnInsert) {
 		/* The container selects the first record that is inserted: a new table has no selection */
 		send (OS.CM_SETRECORDEMPHASIS, hItem, OS.MPFROM2SHORT ((short) 0, (short) OS.CRA_SELECTED));
 	}
@@ -355,7 +356,8 @@ void createItem (TableItem item, int index) {
 	}
 	items [id] = item;
 	order.insertElementAt (item, index);
-	selectionKey = selectionKey ();
+	/* An unselected record leaves the order and hash of the selected handles unchanged. */
+	if (selectedOnInsert && order.size () > 1) selectionKey = selectionKey ();
 	refresh ();
 }
 
@@ -832,9 +834,9 @@ void flush () {
 }
 
 void refresh () {
-	if (drawCount != 0 || refreshPending || handle == 0) return;
+	if (drawCount != 0 || handle == 0) return;
 	refreshPending = true;
-	OS.WinPostMsg (handle, WM_REPOSITION, 0, 0);
+	if (!refreshPosted) refreshPosted = OS.WinPostMsg (handle, WM_REPOSITION, 0, 0);
 }
 
 /* The width on the screen of the column with the given index (the implicit one, when there are none) */
@@ -1305,15 +1307,20 @@ public int getSelectionIndex () {
  */
 public int [] getSelectionIndices () {
 	checkWidget ();
-	int count = 0;
-	for (int i=0; i<order.size (); i++) {
-		if (isRecordSelected (((TableItem) order.elementAt (i)).handle)) count++;
+	int count = 0, size = order.size ();
+	int [] indices = new int [0];
+	for (int i=0; i<size; i++) {
+		if (!isRecordSelected (((TableItem) order.elementAt (i)).handle)) continue;
+		if (count == indices.length) {
+			int [] expanded = new int [Math.min (size, Math.max (8, count * 2))];
+			System.arraycopy (indices, 0, expanded, 0, count);
+			indices = expanded;
+		}
+		indices [count++] = i;
 	}
+	if (count == indices.length) return indices;
 	int [] result = new int [count];
-	count = 0;
-	for (int i=0; i<order.size (); i++) {
-		if (isRecordSelected (((TableItem) order.elementAt (i)).handle)) result [count++] = i;
-	}
+	System.arraycopy (indices, 0, result, 0, count);
 	return result;
 }
 
@@ -1933,8 +1940,8 @@ static final int WM_REPOSITION = OS.WM_USER + 0x321;
 
 int windowProc (int msg, int mp1, int mp2) {
 	if (msg == WM_REPOSITION) {
-		refreshPending = false;
-		reposition ();
+		refreshPosted = false;
+		flush ();
 		return 0;
 	}
 	int result = super.windowProc (msg, mp1, mp2);
@@ -1945,7 +1952,7 @@ int windowProc (int msg, int mp1, int mp2) {
 	}
 	if (msg == OS.WM_SIZE && items != null && handle != 0 && !isDisposed ()) {
 		updateColumnWidth ();
-		OS.WinPostMsg (handle, WM_REPOSITION, 0, 0);
+		refresh ();
 	}
 	return result;
 }
@@ -1967,7 +1974,7 @@ void reposition () {
 
 void setBounds (int x, int y, int width, int height, int flags) {
 	super.setBounds (x, y, width, height, flags);
-	if ((flags & OS.SWP_SIZE) != 0 && items != null && !isDisposed ()) reposition ();
+	if ((flags & OS.SWP_SIZE) != 0 && items != null && !isDisposed ()) refresh ();
 }
 
 /*

@@ -1969,12 +1969,7 @@ void setBounds (int x, int y, int width, int height, int flags) {
     }
     swp.hwnd = handle;
     swp.fl = flags;
-    int count = parent.getChildrenCount ();
     if (parent.pswp == 0) {
-//        if (count > 1) {
-//            int bits = OS.WinQueryWindowULong (handle, OS.QWL_STYLE);
-//            if ((bits & OS.WS_CLIPSIBLINGS) == 0) flags |= ~(OS.WS_SAVEBITS | OS.CS_SAVEBITS);
-//        }
         OS.WinSetWindowPos (handle, 0, swp.x, swp.y, swp.cx, swp.cy, flags);
         return;
     }
