@@ -101,6 +101,7 @@ public class Display extends Device {
     int hmq;
     /* Message structure */
     QMSG qmsg = new QMSG ();
+    Table resizingTable;
 
     /* Windows, Events and Callback */
     Event [] eventQueue;
@@ -557,6 +558,7 @@ void error (int code) {
 }
 
 boolean filterMessage (QMSG qmsg) {
+    if (resizingTable != null && resizingTable.trackColumnResize (qmsg)) return true;
     int hwnd = qmsg.hwnd;
     /* For now, we don't need to filter frame window messages */
     int wndProc = OS.WinQueryWindowPtr (hwnd, OS.QWP_PFNWP);
@@ -579,12 +581,14 @@ boolean filterMessage (QMSG qmsg) {
             toolTipDone = true;
         }
     }
-    /* A click on the titles of a table (a child window of the container) selects a column */
-    if (msg == OS.WM_BUTTON1CLICK) {
-        int id = OS.WinQueryWindowUShort (hwnd, OS.QWS_ID) & 0xFFFF;
-        if (id == OS.CID_LEFTCOLTITLEWND || id == OS.CID_RIGHTCOLTITLEWND) {
-            Control control = findControl (hwnd);
-            if (control instanceof Table) ((Table) control).titleClicked (hwnd, qmsg.mp1);
+    // The native title windows belong to the container, not to SWT.
+    if (msg == OS.WM_MOUSEMOVE || msg == OS.WM_BUTTON1DOWN || msg == OS.WM_BUTTON1CLICK) {
+        if (msg != OS.WM_MOUSEMOVE || WidgetTable.get (hwnd) == null) {
+            int id = OS.WinQueryWindowUShort (hwnd, OS.QWS_ID) & 0xFFFF;
+            if (id == OS.CID_LEFTCOLTITLEWND || id == OS.CID_RIGHTCOLTITLEWND) {
+                Control control = findControl (hwnd);
+                if (control instanceof Table && ((Table) control).titleMouse (qmsg)) return true;
+            }
         }
     }
     /*

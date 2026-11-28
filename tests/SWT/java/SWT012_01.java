@@ -565,14 +565,102 @@ public class SWT012_01 extends SWTTestCase {
 		table.dispose();
 	}
 
+	void checkColumnDragging() {
+		saySubObjective("Dragging the native table header");
+		Shell window = new Shell(display);
+		window.setSize(400, 240);
+		Table table = new Table(window, SWT.H_SCROLL | SWT.V_SCROLL | SWT.FULL_SELECTION);
+		table.setBounds(0, 0, 340, 175);
+		table.setHeaderVisible(true);
+		TableColumn fixed = new TableColumn(table, SWT.NONE);
+		fixed.setText("Priority");
+		fixed.setWidth(75);
+		fixed.setResizable(false);
+		TableColumn description = new TableColumn(table, SWT.NONE);
+		description.setText("Description");
+		description.setWidth(140);
+		TableColumn resource = new TableColumn(table, SWT.NONE);
+		resource.setText("Resource");
+		resource.setWidth(350);
+		TableItem item = new TableItem(table, SWT.NONE);
+		item.setText(new String[] {"!", "Sample task", "Example.java"});
+		window.open();
+		pump();
+
+		final int[] events = new int[3];
+		description.addListener(SWT.Resize, new org.eclipse.swt.widgets.Listener() {
+			public void handleEvent(Event event) { events[0]++; }
+		});
+		resource.addListener(SWT.Move, new org.eclipse.swt.widgets.Listener() {
+			public void handleEvent(Event event) { events[1]++; }
+		});
+		description.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) { events[2]++; }
+		});
+
+		int title = OS.WinWindowFromID(table.handle, OS.CID_LEFTCOLTITLEWND);
+		int divider = item.getBounds(2).x;
+		postTitle(table, title, OS.WM_BUTTON1DOWN, divider - 1);
+		pump();
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) == title, "the divider captures the mouse on button down");
+		postTitle(table, title, OS.WM_MOUSEMOVE, divider + 39);
+		pump();
+		check(description.getWidth() == 140 && events[0] == 0, "drag defers the native layout until release");
+		postTitle(table, title, OS.WM_BUTTON1UP, divider + 39);
+		clickTitle(table, title, divider + 39);
+		pump();
+		check(description.getWidth() == 180 && item.getBounds(2).x == divider + 40,
+			"the dragged divider moves the header and following cells");
+		check(events[0] == 1 && events[1] == 1 && events[2] == 0 && OS.WinQueryCapture(OS.HWND_DESKTOP) == 0,
+			"release signals Resize and Move once, without sorting, and releases capture");
+
+		int fixedEdge = item.getBounds(1).x;
+		postTitle(table, title, OS.WM_BUTTON1DOWN, fixedEdge);
+		pump();
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) != title, "the fixed divider does not capture the mouse");
+		postTitle(table, title, OS.WM_BUTTON1UP, fixedEdge + 25);
+		int middle = item.getBounds(1).x + 40;
+		postTitle(table, title, OS.WM_BUTTON1DOWN, middle);
+		postTitle(table, title, OS.WM_BUTTON1UP, middle);
+		clickTitle(table, title, middle);
+		pump();
+		check(fixed.getWidth() == 75 && events[2] == 1, "the fixed column keeps its width and a title click still sorts");
+
+		item.setImage(image);
+		OS.WinSendMsg(table.handle, OS.CM_SCROLLWINDOW, OS.CMA_HORIZONTAL, 95);
+		pump();
+		int scrolledDivider = item.getBounds(2).x;
+		check(scrolledDivider < divider + 40, "the table is horizontally scrolled with an image field");
+		postTitle(table, title, OS.WM_BUTTON1DOWN, scrolledDivider);
+		postTitle(table, title, OS.WM_BUTTON1UP, scrolledDivider - 25);
+		pump();
+		check(description.getWidth() == 155, "the scrolled divider still resizes the correct column");
+
+		int edge = item.getBounds(2).x;
+		postTitle(table, title, OS.WM_BUTTON1DOWN, edge);
+		pump();
+		OS.WinPostMsg(table.handle, OS.WM_CHAR, OS.KC_VIRTUALKEY, OS.VK_ESC << 16);
+		pump();
+		check(description.getWidth() == 155 && OS.WinQueryCapture(OS.HWND_DESKTOP) == 0,
+			"Escape cancels without changing the width");
+		postTitle(table, title, OS.WM_BUTTON1DOWN, edge);
+		pump();
+		window.dispose();
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) == 0, "disposing the table releases capture");
+	}
+
 	/* A click posted to the title window at x of the table, in the middle of its height */
 	void clickTitle(Table table, int title, int x) {
+		postTitle(table, title, OS.WM_BUTTON1CLICK, x);
+	}
+
+	void postTitle(Table table, int title, int message, int x) {
 		int[] point = {x, 0};
 		OS.WinMapWindowPoints(table.handle, title, point, 1);
 		org.eclipse.swt.internal.pm.RECTL rect = new org.eclipse.swt.internal.pm.RECTL();
 		OS.WinQueryWindowRect(title, rect);
 		int y = (rect.yBottom + rect.yTop) / 2;
-		OS.WinPostMsg(title, OS.WM_BUTTON1CLICK, (point[0] & 0xFFFF) | (y << 16), 0);
+		OS.WinPostMsg(title, message, (point[0] & 0xFFFF) | (y << 16), 0);
 	}
 
 	void checkRemove() {
@@ -1204,6 +1292,7 @@ public class SWT012_01 extends SWTTestCase {
 		checkEvents();
 		checkColumnGeometry();
 		checkColumnEvents();
+		checkColumnDragging();
 		checkRemove();
 		checkScrolling();
 		checkScrollingOnScreen();

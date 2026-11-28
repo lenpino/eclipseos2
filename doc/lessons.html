@@ -409,6 +409,43 @@ href="eclipseos2-xxe.css"
       before calling the superclass.</li>
     </ul>
 
+    <h3 id="table-column-resize">Dragging column widths in Tasks</h3>
+
+    <p>Eclipse 2.0.1's <code>TaskList</code> creates an SWT
+    <code>Table</code> with visible headers and passes each layout's
+    resizable flag to <code>TableColumn.setResizable()</code>. Its icon,
+    completed, and priority columns use fixed-pixel layouts. The
+    description, resource, folder, and location columns use weighted
+    layouts. Tasks already saves the nonzero widths of resizable columns.</p>
+
+    <p>SWT PM backs this table with the native <code>WC_CONTAINER</code>
+    in <code>CV_DETAIL</code> mode. Each detail column has a
+    <code>FIELDINFO.cxWidth</code>, which can be changed by the application.
+    <code>CM_INVALIDATEDETAILFIELDINFO</code> refreshes the detail view
+    after the change. <code>CFA_SEPARATOR</code> draws a vertical line.
+    PM provides one draggable split bar that changes the widths of two
+    independently scrolling panes. It has no documented gesture to
+    resize individual detail columns.</p>
+
+    <p>The existing entry point for an interactive resize is
+    <code>TableColumn.setWidth()</code>. It converts the visible width to
+    the native field width through <code>Table.layoutFields()</code> and
+    emits <code>SWT.Resize</code> for the column and <code>SWT.Move</code>
+    for following columns. <code>setResizable()</code> currently stores
+    a flag that the mouse handler consults. <code>Display.filterMessage()</code>
+    routes input from the native title windows to <code>Table</code>.
+    Divider hit-testing uses the measured margins and the horizontal scroll
+    offset, including the optional image field. The title window captures
+    the mouse and shows the horizontal resize pointer. Releasing the button
+    applies the new width once and consumes the trailing click. Ordinary
+    header clicks still sort, and Escape ends the drag without changing
+    the width. <kbd>SWT012_01</kbd> tests these paths with queued PM messages.</p>
+
+    <p>Consult the PM control reference for future port work.
+    <a href="https://github.com/phaelonimaire/claude-os2-toolkit/blob/main/os2ref/pm-controls.md#15-wc_container---container-doc-ibm">claude-os2-toolkit, PM standard controls</a>.
+    For field widths and split-bar behavior see
+    <a href="https://mirror.math.princeton.edu/pub/hobbes/os2/dev/info/books/G25H-7104-00_OS2Warp3PMAdv_1st.pdf">IBM PM Advanced Programming Guide, chapter 8, pages 8-11 to 8-14 and 8-59</a>.</p>
+
     <h2>The directory dialog (<code>DirectoryDialog</code>, <kbd>SWT013_01</kbd>)</h2>
 
     <ul>
@@ -890,9 +927,9 @@ href="eclipseos2-xxe.css"
       <code>TabItem</code>.</li>
 
       <li>The events of the columns of a <code>Table</code> are done (a click on
-      a title, a width set by program). The container does not let the user
-      change the width of a column (only the split bar, not used, can be
-      dragged). The direction of the scrolling of tables and trees is checked
+      a title, a width change by program or by the
+      <a href="#table-column-resize">header drag implemented by SWT</a>).
+      The direction of the scrolling of tables and trees is checked
       on the screen. The selection of a <code>Tree</code> is as on Windows,
       drawn by the tree (<a href="diff.html">difference 013</a>).</li>
 

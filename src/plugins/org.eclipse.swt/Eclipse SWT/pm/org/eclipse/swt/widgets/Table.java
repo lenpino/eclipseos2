@@ -83,6 +83,9 @@ public class Table extends Composite {
 	int cellsDrawn;
 	/* A click on a check box is going on: the container gets none of its messages */
 	boolean checkClick;
+	TableColumn resizeColumn;
+	int resizeTitle, resizeStartX, resizeStartWidth, resizeClickTitle;
+	static final int COLUMN_RESIZE_MARGIN = 3;
 
 	static final int TableProc;
 	static final PSZ TableClass = PSZ.getAtom (OS.WC_CONTAINER);
@@ -907,15 +910,103 @@ int scrollX () {
 	return workspace - window;
 }
 
-/*
- * A click on the titles (a child window of the container, mp1 is the point in it):
- * the column under it is selected. Windows posts the event (HDN_ITEMCLICK).
- */
-void titleClicked (int hwndTitle, int mp1) {
-	int [] point = {(short) (mp1 & 0xFFFF), (short) (mp1 >> 16)};
-	OS.WinMapWindowPoints (hwndTitle, handle, point, 1);
-	TableColumn column = columnAt (point [0]);
-	if (column != null) column.postEvent (SWT.Selection);
+int titleX (int hwnd, int mp1) {
+	int [] point = {OS.SHORT1FROMMP (mp1), OS.SHORT2FROMMP (mp1)};
+	OS.WinMapWindowPoints (hwnd, handle, point, 1);
+	return point [0];
+}
+
+TableColumn columnAtDivider (int x) {
+	if (columns.size () == 0) return null;
+	flush ();
+	x += scrollX ();
+	int right = offsetOf (0);
+	int distance = COLUMN_RESIZE_MARGIN + 1;
+	TableColumn result = null;
+	for (int i = 0; i < columns.size (); i++) {
+		right += widthOf (i);
+		if (right > x + COLUMN_RESIZE_MARGIN) break;
+		int gap = Math.abs (right - x);
+		if (gap < distance) {
+			distance = gap;
+			result = (TableColumn) columns.elementAt (i);
+		}
+	}
+	return result != null && result.resizable ? result : null;
+}
+
+boolean titleMouse (QMSG message) {
+	if (!headerVisible) return false;
+	int hwnd = message.hwnd;
+	int x = titleX (hwnd, message.mp1);
+	if (message.msg == OS.WM_BUTTON1CLICK) {
+		if (resizeClickTitle == hwnd) {
+			resizeClickTitle = 0;
+			return true;
+		}
+		TableColumn column = columnAt (x);
+		if (column != null) column.postEvent (SWT.Selection);
+		return false;
+	}
+	if (message.msg == OS.WM_BUTTON1DOWN) resizeClickTitle = 0;
+	TableColumn column = columnAtDivider (x);
+	if (column == null) return false;
+	if (message.msg == OS.WM_BUTTON1DOWN) {
+		if (OS.WinQueryCapture (OS.HWND_DESKTOP) != OS.NULLHANDLE ||
+			!OS.WinSetCapture (OS.HWND_DESKTOP, hwnd)) return false;
+		resizeColumn = column;
+		resizeTitle = resizeClickTitle = hwnd;
+		resizeStartX = OS.SHORT1FROMMP (message.mp1);
+		resizeStartWidth = widthOf (columns.indexOf (column));
+		getDisplay ().resizingTable = this;
+	}
+	setColumnResizePointer ();
+	return true;
+}
+
+void setColumnResizePointer () {
+	int pointer = OS.WinQuerySysPointer (OS.HWND_DESKTOP, OS.SPTR_SIZEWE, false);
+	if (pointer != 0) OS.WinSetPointer (OS.HWND_DESKTOP, pointer);
+}
+
+boolean trackColumnResize (QMSG message) {
+	if (OS.WinQueryCapture (OS.HWND_DESKTOP) != resizeTitle) {
+		endColumnResize ();
+		return false;
+	}
+	if (message.msg == OS.WM_CHAR &&
+		(OS.SHORT1FROMMP (message.mp1) & (OS.KC_VIRTUALKEY | OS.KC_KEYUP)) == OS.KC_VIRTUALKEY &&
+		OS.SHORT2FROMMP (message.mp2) == OS.VK_ESC) {
+		endColumnResize ();
+		return true;
+	}
+	if (message.hwnd != resizeTitle) return false;
+	if (message.msg == OS.WM_MOUSEMOVE) {
+		setColumnResizePointer ();
+		return true;
+	}
+	if (message.msg != OS.WM_BUTTON1UP) return false;
+	TableColumn column = resizeColumn;
+	int dx = OS.SHORT1FROMMP (message.mp1) - resizeStartX;
+	int width = resizeStartWidth + dx;
+	endColumnResize ();
+	// Release capture before setWidth dispatches callbacks that can dispose the table.
+	if (dx != 0 && column.resizable) {
+		int minimum = fieldPad (firstPosition () + columns.indexOf (column)) + 1;
+		column.setWidth (Math.max (minimum, width));
+	}
+	return true;
+}
+
+void endColumnResize () {
+	if (resizeTitle == 0) return;
+	int hwnd = resizeTitle;
+	resizeTitle = 0;
+	resizeColumn = null;
+	getDisplay ().resizingTable = null;
+	if (OS.WinQueryCapture (OS.HWND_DESKTOP) == hwnd) {
+		OS.WinSetCapture (OS.HWND_DESKTOP, OS.NULLHANDLE);
+	}
 }
 
 /*
@@ -931,6 +1022,7 @@ void updateColumnWidth () {
  * Removes a column from the container, and the texts of its cells.
  */
 void destroyColumn (TableColumn column) {
+	if (resizeColumn == column) endColumnResize ();
 	int index = columns.indexOf (column);
 	if (index == -1) return;
 	Field field = column.field;
@@ -1425,6 +1517,7 @@ public boolean isSelected (int index) {
 }
 
 void releaseWidget () {
+	endColumnResize ();
 	for (int i=0; i<columns.size (); i++) {
 		TableColumn column = (TableColumn) columns.elementAt (i);
 		if (!column.isDisposed ()) {
@@ -1675,6 +1768,7 @@ public void selectAll () {
  */
 public void setHeaderVisible (boolean show) {
 	checkWidget ();
+	if (!show) endColumnResize ();
 	headerVisible = show;
 	Tree.poke (cnrInfoPtr + 20, containerAttributes ());
 	send (OS.CM_SETCNRINFO, cnrInfoPtr, OS.CMA_FLWINDOWATTR);
