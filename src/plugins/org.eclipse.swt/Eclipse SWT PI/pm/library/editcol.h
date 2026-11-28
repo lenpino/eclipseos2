@@ -41,7 +41,6 @@
 // various constants ------------------------------------------------------
 
 #define MAXTITLESIZE           128     // max length of dialog title
-#define SZ_MODULE     "SWTP2049.DLL"    // DLL name
 
 
 // application structures -------------------------------------------------
@@ -58,11 +57,6 @@ typedef union {
 #pragma pack(2)
 
 typedef struct {
-   USHORT cbSize;                  // structure size
-   USHORT res;                     // not used
-   HAB hab;                        // anchor block handle
-   HLIB hlib;                      // WPCONFIG.DLL handle
-   HMODULE hDlgMod;                // COLWHEEL.DLL handle
    HWND hwndParent;                // handle parent window
    HWND hwndOwner;                 // handle owner window
    ULONG ulVer;                    // OS version

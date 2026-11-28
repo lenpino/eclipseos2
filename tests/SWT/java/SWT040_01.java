@@ -18,6 +18,8 @@ import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.internal.pm.OS;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.List;
@@ -91,11 +93,79 @@ public class SWT040_01 extends SWTTestCase {
 		check(b.x == x && b.y == y && b.width == w && b.height == h, name + ": setBounds(" + x + ", " + y + ", " + w + ", " + h + ") gives " + b);
 	}
 
+	void checkSelectionEvents() {
+		final List list = new List(shell, SWT.SINGLE | SWT.BORDER);
+		list.setBounds(10, 10, 160, 100);
+		list.setItems(new String[] { "Banner Font", "Header Font", "Text Font" });
+		final int[] events = new int[2];
+		final int[] selectedIndex = { -1 };
+		final String[][] selectedNames = new String[1][];
+		list.addSelectionListener(new SelectionAdapter() {
+			public void widgetSelected(SelectionEvent event) {
+				events[0]++;
+				selectedIndex[0] = list.getSelectionIndex();
+				selectedNames[0] = list.getSelection();
+			}
+			public void widgetDefaultSelected(SelectionEvent event) {
+				events[1]++;
+			}
+		});
+		list.setFocus();
+		list.select(0);
+		pump(list);
+		check(events[0] == 0 && events[1] == 0, "programmatic selection sends no user event");
+		int rowY = list.getSize().y - list.getItemHeight() - list.getItemHeight() / 2 - 1;
+		int point = OS.MPFROM2SHORT((short) 9, (short) rowY);
+		OS.WinSendMsg(list.handle, OS.WM_BUTTON1DOWN, point, 0);
+		OS.WinSendMsg(list.handle, OS.WM_BUTTON1UP, point, 0);
+		pump(list);
+		check(list.getSelectionIndex() == 1, "a click selects the second row");
+		check(events[0] == 1 && events[1] == 0 && selectedIndex[0] == 1,
+			"a click sends Selection with the new index (" + events[0] + ", " + events[1] + ")");
+		check(java.util.Arrays.equals(selectedNames[0], new String[] {"Header Font"}) && list.getSelectionCount() == 1,
+			"the preview listener receives exactly the full name Header Font (" + (selectedNames[0] == null ? "no callback" : java.util.Arrays.asList(selectedNames[0]).toString()) + ")");
+		OS.WinSendMsg(list.handle, OS.WM_CHAR, OS.KC_VIRTUALKEY, OS.VK_DOWN << 16);
+		pump(list);
+		check(events[0] == 2 && events[1] == 0 && selectedIndex[0] == 2,
+			"Down sends Selection with the new index (" + events[0] + ", " + events[1] + ")");
+		check(java.util.Arrays.equals(selectedNames[0], new String[] {"Text Font"}),
+			"keyboard selection returns exactly the full name Text Font");
+		OS.WinSendMsg(list.handle, OS.WM_CHAR, OS.KC_VIRTUALKEY | OS.KC_CHAR,
+			(OS.VK_NEWLINE << 16) | '\r');
+		pump(list);
+		check(events[0] == 2 && events[1] == 1,
+			"Enter sends DefaultSelection (" + events[0] + ", " + events[1] + ")");
+		list.deselectAll();
+		list.setSelection(0);
+		list.remove(0);
+		pump(list);
+		check(events[0] == 2 && events[1] == 1,
+			"programmatic deselection, selection and removal send no user event");
+		list.dispose();
+	}
+
+	void checkSelectionValues() {
+		List list = new List(shell, SWT.MULTI);
+		list.setItems(new String[] {"", "A", "Last entry"});
+		check(list.getSelectionIndices().length == 0 && list.getSelection().length == 0
+			&& list.getSelectionCount() == 0, "no selection returns no indices or names");
+		check(java.util.Arrays.equals(list.getItems(), new String[] {"", "A", "Last entry"}),
+			"empty, single-character and longer labels round-trip unchanged");
+		list.select(new int[] {0, 2});
+		check(java.util.Arrays.equals(list.getSelectionIndices(), new int[] {0, 2})
+			&& list.getSelectionCount() == 2, "multiple selection includes index zero exactly once");
+		check(java.util.Arrays.equals(list.getSelection(), new String[] {"", "Last entry"}),
+			"multiple selection returns only the selected labels, including an empty label");
+		list.dispose();
+	}
+
 	void initComponents() {
 		sayObjective("Automatic checks");
 		shell.setSize(500, 400);
 		shell.open();
 		settle();
+		checkSelectionEvents();
+		checkSelectionValues();
 		int[] styles = {SWT.BORDER, SWT.NONE, SWT.BORDER | SWT.V_SCROLL, SWT.BORDER | SWT.H_SCROLL | SWT.V_SCROLL, SWT.BORDER | SWT.MULTI};
 		String[] names = {"BORDER", "no style", "BORDER | V_SCROLL", "BORDER | H_SCROLL | V_SCROLL", "BORDER | MULTI"};
 		for (int s = 0; s < styles.length; s++) {

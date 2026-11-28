@@ -12,6 +12,9 @@
 #include <os2.h>
 #include "editcol.h"
 
+// Available on OS/2 Warp even in toolkits that omit its declaration.
+APIRET APIENTRY DosQueryModFromEIP(PHMODULE, PULONG, ULONG, PCHAR, PULONG, ULONG);
+
 
 //=========================================================================\
 // WinEditColorDlg():                                                      |
@@ -29,38 +32,34 @@ LONG _Export APIENTRY WinEditColorDlg(HWND hwndParent,
                                       HWND hwndOwner,
                                       COLOR color,
                                       PSZ pszTitle) {
-   PAPPDATA pad;
-   ULONG i;
-   int rc;
+   APPDATA data = {0};
+   PAPPDATA pad = &data;
+   HMODULE wheel;
+   HMODULE resource;
+   LONG result;
+   ULONG object, offset, i;
+   CHAR moduleName[CCHMAXPATH];
 
-   // allocate storage for application data
-   if (DosAllocMem((PPVOID)&pad, sizeof(APPDATA),
-       PAG_READ | PAG_WRITE | PAG_COMMIT))
+   // SWT is already loaded by the JVM, possibly outside LIBPATH.
+   if (DosQueryModFromEIP(&resource, &object, sizeof(moduleName), moduleName,
+                         &offset, (ULONG)EditColorDlgProc))
       return CLR_ERROR;
-   // initialize APPDATA structure (size)
-   pad->cbSize = sizeof(APPDATA);
-   // anchor block
-   pad->hab = WinQueryAnchorBlock(hwndOwner);
-   // window handles
+
    pad->hwndParent = hwndParent;
    pad->hwndOwner = hwndOwner;
-   // query the OS version
    DosQuerySysInfo(QSV_VERSION_MINOR, QSV_VERSION_MINOR,
                    &pad->ulVer, sizeof(ULONG));
-   // sets msg value according to OS version
    if (pad->ulVer > 30) {                  // warp 4
       pad->cwChangedMsg = WM_COLORWHEELCHANGED;
       pad->cwSetMsg = CWM_COLORWHEELSETVAL;
    } else {                                // warp 3 (warp 2?)
       pad->cwChangedMsg = WM_COLORWHEELCHANGED3;
       pad->cwSetMsg = CWM_COLORWHEELSETVAL3;
-   } /* endif */
-   // register the color wheel control
-   if (NULLHANDLE == (pad->hlib = WinLoadLibrary(pad->hab, "WPCONFIG.DLL")))
+   }
+   // The global color wheel window procedure executes in this process.
+   if (DosLoadModule(moduleName, sizeof(moduleName), "WPCONFIG", &wheel))
       return CLR_ERROR;
-   // get the module handle to load the dialog from the DLL
-   if (rc = DosLoadModule(NULL, 0, SZ_MODULE, &pad->hDlgMod))
-      return CLR_ERROR;
+
    // copy the start color
    pad->clrCurr.lClr = pad->clrUndo.lClr = color;
    // gets the dialog title, if pszTitle is NULL set the default
@@ -69,12 +68,10 @@ LONG _Export APIENTRY WinEditColorDlg(HWND hwndParent,
    for (i = 0;
         pad->achDlgTitle[i++] = *pszTitle++;
         i == MAXTITLESIZE - 1? pad->achDlgTitle[i] = 0, pszTitle = "": 0);
-   return (LONG)WinDlgBox(hwndParent,
-                          hwndOwner,
-                          EditColorDlgProc,
-                          pad->hDlgMod,
-                          DLG_CWHEEL,
-                          pad);
+   result = (LONG)WinDlgBox(hwndParent, hwndOwner, EditColorDlgProc,
+                            resource, DLG_CWHEEL, pad);
+   DosFreeModule(wheel);
+   return result == DID_ERROR ? CLR_ERROR : result;
 }
 
 
@@ -85,7 +82,6 @@ LONG _Export APIENTRY WinEditColorDlg(HWND hwndParent,
 //                     - WM_CONTROL                                        |
 //                     - WM_COMMAND                                        |
 //                     - WM_CLOSE                                          |
-//                     - WM_DESTROY                                        |
 //=========================================================================/
 
 MRESULT EXPENTRY EditColorDlgProc(HWND hwnd,
@@ -160,24 +156,16 @@ MRESULT EXPENTRY EditColorDlgProc(HWND hwnd,
                WinSendDlgItemMsg(hwnd, CWHEEL, pad->cwSetMsg,
                                  (MPARAM)pad->clrUndo.lClr, MPVOID);
                break;
-            default:                // CANCEL: return start color
-               WinDismissDlg(hwnd, pad->clrUndo.lClr);
+            default:                // CANCEL
+               WinDismissDlg(hwnd, CLR_ERROR);
               break;
          } /* endswitch */
          break;
       } // end case WM_COMMAND
    // user closed the "edit color" dialog window ---------------------------
-      case WM_CLOSE: {              // return start color
-         PAPPDATA pad = WinQueryWindowPtr(hwnd, 0L);
-         WinDismissDlg(hwnd, pad->clrUndo.lClr);
+      case WM_CLOSE:
+         WinDismissDlg(hwnd, CLR_ERROR);
          break;
-      } // end case WM_CLOSE
-      case WM_DESTROY: {
-         PAPPDATA pad = WinQueryWindowPtr(hwnd, 0L);
-         WinDeleteLibrary(pad->hab, pad->hlib);
-         DosFreeMem(pad);
-         break;
-      } // end case WM_DESTROY
       default:
          return WinDefDlgProc(hwnd, msg, mp1, mp2);
    } /* endswitch */

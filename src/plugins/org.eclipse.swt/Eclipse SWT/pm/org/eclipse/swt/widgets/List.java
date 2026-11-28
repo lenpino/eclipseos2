@@ -32,6 +32,7 @@ import org.eclipse.swt.internal.pm.*;
  */
 
 public class List extends Scrollable {
+	boolean ignoreSelection;
     static final int ListProc;
     static final PSZ ListClass = PSZ.getAtom (OS.WC_LISTBOX);
 	static {
@@ -256,7 +257,7 @@ public void deselect (int [] indices) {
 		if (oldIndex == OS.LIT_NONE) return;
 		for (int i=0; i<indices.length; i++) {
 			if (oldIndex == indices [i]) {
-				OS.WinSendMsg (handle, OS.LM_SELECTITEM, oldIndex, OS.FALSE);
+				selectItem (oldIndex, false);
 				return;
 			}
 		}
@@ -265,7 +266,7 @@ public void deselect (int [] indices) {
 	for (int i=0; i<indices.length; i++) {
 		int index = indices [i];
 		if (index != -1) {
-			OS.WinSendMsg (handle, OS.LM_SELECTITEM, index, OS.FALSE);
+			selectItem (index, false);
 		}
 	}
 }
@@ -288,10 +289,10 @@ public void deselect (int index) {
 	if ((style & SWT.SINGLE) != 0) {
 		int oldIndex =OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, 0, 0);
 		if (oldIndex == OS.LIT_NONE) return;
-		if (oldIndex == index) OS.WinSendMsg (handle, OS.LM_SELECTITEM, index, OS.FALSE);
+		if (oldIndex == index) selectItem (index, false);
 		return;
 	} 
-	OS.WinSendMsg (handle, OS.LM_SELECTITEM, index, OS.FALSE);
+	selectItem (index, false);
 }
 
 /**
@@ -316,7 +317,7 @@ public void deselect (int start, int end) {
 		int oldIndex =OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, 0, 0);
 		if (oldIndex == OS.LIT_NONE) return;
 		if (start <= oldIndex && oldIndex <= end) {
-			OS.WinSendMsg (handle, OS.LM_SELECTITEM, oldIndex, OS.FALSE);
+			selectItem (oldIndex, false);
 		}
 		return;
 	}
@@ -332,7 +333,7 @@ public void deselect (int start, int end) {
 	start = Math.min (count - 1, Math.max (0, start));
 	end = Math.min (count - 1, Math.max (0, end));
         for(int i=start;i<=end;i++){
-            OS.WinSendMsg (handle, OS.LM_SELECTITEM, i, OS.FALSE);
+            selectItem (i, false);
         }
 }
 
@@ -349,14 +350,14 @@ public void deselectAll () {
 	if ((style & SWT.SINGLE) != 0) {
 		int oldIndex =OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, 0, 0);
 		if (oldIndex == OS.LIT_NONE) return;
-                OS.WinSendMsg (handle, OS.LM_SELECTITEM, oldIndex, OS.FALSE);
+                selectItem (oldIndex, false);
 		return;
 	}
         int count = OS.WinSendMsg (handle, OS.LM_QUERYITEMCOUNT, 0, 0);
         int index = 0;
         for(int i=0;i<count;i++){
             index = OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, index, 0);
-            OS.WinSendMsg (handle, OS.LM_SELECTITEM, index, OS.FALSE);
+            selectItem (index, false);
         }
 }
 
@@ -396,11 +397,15 @@ public int getFocusIndex () {
  */
 public String getItem (int index) {
 	checkWidget ();
-	int length = OS.WinSendMsg (handle, OS.LM_QUERYITEMTEXTLENGTH, (short)index, 0);
-	if (length != OS.LIT_ERROR) {
-		PSZ buffer = new PSZ(length+1);
-		int result = OS.WinSendMsg (handle, OS.LM_QUERYITEMTEXT, OS.MPFROM2SHORT((short)index,(short)length), buffer);
-		if (result != 0) return buffer.toString ();
+	if (index < 0 || index > Short.MAX_VALUE) error (SWT.ERROR_INVALID_RANGE);
+	int length = OS.WinSendMsg (handle, OS.LM_QUERYITEMTEXTLENGTH, index, 0);
+	if (length == 0) return "";
+	if (length > 0) {
+		PSZ buffer = new PSZ (length);
+		// PM counts the terminating zero as part of the destination capacity.
+		int result = OS.WinSendMsg (handle, OS.LM_QUERYITEMTEXT,
+			OS.MPFROM2SHORT ((short) index, (short) (length + 1)), buffer);
+		if (result > 0) return buffer.toString ();
 	}
 	int count = OS.WinSendMsg (handle, OS.LM_QUERYITEMCOUNT, 0, 0);
 	if (0 <= index && index < count) {
@@ -533,17 +538,15 @@ public String [] getSelection () {
  * </ul>
  */
 public int getSelectionCount () {
-	checkWidget ();
-        int length = OS.WinSendMsg (handle, OS.LM_QUERYITEMCOUNT, 0, 0);
-        int index = 0;
-        int result = 0;
-        for(int i=0;i<length;i++){
-            index = OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, index, 0);
-            if(index != OS.LIT_NONE){
-                result++;
-            }
-        }
-	return result;
+	int index = getSelectionIndex ();
+	if (index == -1) return 0;
+	if ((style & SWT.SINGLE) != 0) return 1;
+	int count = 0;
+	while (index != OS.LIT_NONE) {
+		count++;
+		index = OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, index, 0);
+	}
+	return count;
 }
 
 /**
@@ -588,20 +591,26 @@ public int getSelectionIndex () {
  * </ul>
  */
 public int [] getSelectionIndices () {
-	checkWidget ();
-        int length = OS.WinSendMsg (handle, OS.LM_QUERYITEMCOUNT, 0, 0);
-        int [] indices = new int [length];
-        int index = 0;
-        for(int i=0;i<length;i++){
-            index = OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, index, 0);
-            if(index != OS.LIT_NONE){
-                indices[i] = index;
-                i++;
-            }
-        }
-//	if (length == OS.LB_ERR) error (SWT.ERROR_CANNOT_GET_SELECTION);
-//	if (result != length) error (SWT.ERROR_CANNOT_GET_SELECTION);
-	return indices;
+	int index = getSelectionIndex ();
+	if (index == -1) return new int [0];
+	// In single-selection mode PM ignores the starting index.
+	if ((style & SWT.SINGLE) != 0) return new int [] {index};
+
+	int [] indices = new int [4];
+	int count = 0;
+	while (index != OS.LIT_NONE) {
+		if (count == indices.length) {
+			int [] larger = new int [count * 2];
+			System.arraycopy (indices, 0, larger, 0, count);
+			indices = larger;
+		}
+		indices [count++] = index;
+		index = OS.WinSendMsg (handle, OS.LM_QUERYSELECTION, index, 0);
+	}
+	if (count == indices.length) return indices;
+	int [] result = new int [count];
+	System.arraycopy (indices, 0, result, 0, count);
+	return result;
 }
 
 /**
@@ -982,7 +991,7 @@ public void select (int [] indices) {
 	for (int i=0; i<indices.length; i++) {
 		int index = indices [i];
 		if (index != -1) {
-			OS.WinSendMsg (handle, OS.LM_SELECTITEM, (short)index, OS.TRUE);
+			selectItem ((short)index, true);
 		}
 	}
 	if (focusIndex != -1) setFocusIndex (focusIndex);
@@ -1003,7 +1012,7 @@ public void select (int [] indices) {
 public void select (int index) {
 	checkWidget ();
 	if (index == -1) return;
-	int rc = OS.WinSendMsg (handle, OS.LM_SELECTITEM, (short)index, OS.TRUE);
+	selectItem ((short)index, true);
 //@@TODO(lpino): This could implemented using the WM_MEASUREITEM message
 //	RECT itemRect = new RECT (), selectedRect = null;
 //	OS.SendMessage (handle, OS.LB_GETITEMRECT, index, itemRect);
@@ -1108,7 +1117,7 @@ void setBounds (int x, int y, int width, int height, int flags) {
 }
 
 void setFocusIndex (int index) {
-	OS.WinSendMsg (handle, OS.LM_SELECTITEM, (short)index, OS.TRUE);
+	selectItem ((short)index, true);
 }
 
 public void setFont (Font font) {
@@ -1478,17 +1487,27 @@ int windowProc () {
 	return ListProc;
 }
 
+void selectItem (int index, boolean selected) {
+	// PM also sends LN_SELECT during LM_SELECTITEM. SWT selection setters are silent.
+	boolean previous = ignoreSelection;
+	ignoreSelection = true;
+	try {
+		OS.WinSendMsg (handle, OS.LM_SELECTITEM, index, selected ? OS.TRUE : OS.FALSE);
+	} finally {
+		ignoreSelection = previous;
+	}
+}
+
 MRESULT wmControlChild (int mp1, int mp2) {
-    int code = mp1 >> 16;
-    switch (code) {
-        case OS.LN_ENTER:
-            postEvent (SWT.Selection);
-            break;
-        case OS.LN_SELECT:
-           postEvent(SWT.DefaultSelection);
-	   break;
-    }
-    return super.wmControlChild (mp1, mp2);
+	switch (OS.SHORT2FROMMP (mp1)) {
+		case OS.LN_SELECT:
+			if (!ignoreSelection) postEvent (SWT.Selection);
+			break;
+		case OS.LN_ENTER:
+			postEvent (SWT.DefaultSelection);
+			break;
+	}
+	return super.wmControlChild (mp1, mp2);
 }
 
 MRESULT wmScroll (int msg, int mp1, int mp2) {
