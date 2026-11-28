@@ -22,6 +22,8 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ProgressBar;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.layout.GridData;
@@ -186,6 +188,23 @@ public class SWT033_01 extends SWTTestCase {
 		int lleft = pel(late, 0, lmid), lright = pel(late, lw - 1, lmid), ltop = pel(late, lw / 2, 0), lfill = pel(late, 10, lmid);
 		say("  late bar: left " + Integer.toHexString(lleft) + ", right " + Integer.toHexString(lright) + ", top " + Integer.toHexString(ltop) + ", fill " + Integer.toHexString(lfill));
 		check(lleft == 0x808080 && lright == 0xFFFFFF && ltop == 0x808080, "a bar shown late has its sunken frame painted at once, not when the events are dispatched");
+		final int[] paints = {0};
+		late.addListener(SWT.Paint, new Listener() {
+			public void handleEvent(Event event) { paints[0]++; }
+		});
+		late.setMaximum(10000);
+		late.setSelection(1000);
+		check(paints[0] > 0, "the first update after changing the range paints synchronously");
+		int previousPaints = paints[0];
+		late.setSelection(1001);
+		check(late.getSelection() == 1001 && paints[0] == previousPaints,
+			"two selections on the same pixel keep the exact value and paint once");
+		Point lateSize = late.getSize();
+		late.setSize(lateSize.x, lateSize.y + 4);
+		pump(late);
+		previousPaints = paints[0];
+		late.setSelection(1001);
+		check(paints[0] > previousPaints, "the first update after resizing paints even at the same selection");
 		say("\n" + checks + " checks, " + failures + " failed.\n");
 		if (failures > 0) throw new RuntimeException(failures + " checks failed");
 		setTitle(null);

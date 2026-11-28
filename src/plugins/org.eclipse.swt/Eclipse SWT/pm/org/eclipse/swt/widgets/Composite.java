@@ -679,10 +679,9 @@ MRESULT WM_PAINT (int mp1, int mp2) {
     	/* Set the clipping bits */
 //@@TODO (lpino): Remove log
 //    System.out.println("Composite::WM_PAINT -> HANDLE  =  " + Integer.toHexString(handle));
-    int oldBits = 0;
-    oldBits = OS.WinQueryWindowULong (handle, OS.QWL_STYLE);
-    int newBits = oldBits | OS.WS_CLIPSIBLINGS | OS.WS_CLIPCHILDREN;	
-    OS.WinSetWindowULong (handle, OS.QWL_STYLE, newBits);
+    int oldBits = OS.WinQueryWindowULong (handle, OS.QWL_STYLE);
+    int newBits = oldBits | OS.WS_CLIPSIBLINGS | OS.WS_CLIPCHILDREN;
+    if (newBits != oldBits) OS.WinSetWindowULong (handle, OS.QWL_STYLE, newBits);
 
 	/* Create the paint GC */
     data.rcl = new RECTL ();
@@ -769,7 +768,7 @@ MRESULT WM_PAINT (int mp1, int mp2) {
     * event.  If this happens, don't attempt to restore
     * the style.
     */
-    if (!isDisposed ()) {
+    if (newBits != oldBits && !isDisposed ()) {
         OS.WinSetWindowULong (handle, OS.QWL_STYLE, oldBits);
     }
     return MRESULT.ZERO;

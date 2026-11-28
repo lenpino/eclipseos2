@@ -691,8 +691,7 @@ public int getBorderWidth () {
 }
 
 /*
- *  Helper method. Adjusts the SWP structure after querying the window position
- *  to flip the coordinate space horizontally. Returns the height of the parent.
+ *  Synchronize deferred positions before answering a bounds query.
  */
 int getBounds (SWP swp) {
     if (parent != null) {
@@ -702,7 +701,12 @@ int getBounds (SWP swp) {
             beginDeferWindowPos (parent, count);
         }
     }
-    int parentHeight = parent.getHeight();
+    return queryBounds (swp);
+}
+
+/* Read the native bounds in SWT coordinates without applying the parent's layout. */
+private int queryBounds (SWP swp) {
+    int parentHeight = parent.getHeight ();
     OS.WinQueryWindowPos (handle, swp);
     swp.y = parentHeight - (swp.y + swp.cy);
     return parentHeight;
@@ -1884,22 +1888,18 @@ static void endDeferWindowPos (Composite parent) {
     int pswp = parent.pswp;
     int count = parent.pswpHandles.length;
     int hab = parent.getDisplay ().hab;
-    int diff = 0;
-    //@@TODO(dmik): do we really need the code below?
+    int liveCount = 0;
     for (int i = 0; i < count; i++) {
-        if (!OS.WinIsWindow (hab, parent.pswpHandles[i])) {
-            int j = i - diff;
-            OS.memcpy (
-                pswp + (SWP.sizeof * j),
-                pswp + (SWP.sizeof * (j + 1)),
-                SWP.sizeof * (count - i - 1));
-            diff++;
+        int hwnd = parent.pswpHandles[i];
+        if (hwnd == 0 || !OS.WinIsWindow (hab, hwnd)) continue;
+        if (liveCount != i) {
+            OS.memcpy (pswp + SWP.sizeof * liveCount, pswp + SWP.sizeof * i, SWP.sizeof);
         }
+        liveCount++;
     }
-    count -= diff;
     parent.pswp = 0;
     parent.pswpHandles = null;
-    OS.WinSetMultWindowPos (hab,  pswp, count);
+    if (liveCount != 0) OS.WinSetMultWindowPos (hab, pswp, liveCount);
     OS.free (pswp);
 }
 
@@ -1929,11 +1929,11 @@ static void deferWindowPos (Composite parent, SWP swp) {
     OS.objcpy (parent.pswp + (SWP.sizeof * i), swp);
 }
 
-static int getDeferredWindowPos (Composite parent, SWP swp) {
+static int getDeferredWindowPos (Composite parent, int hwnd, SWP swp) {
     int i;
     int count = parent.pswpHandles.length;
     for (i = 0; i < count; i++) {
-        if (parent.pswpHandles[i] == swp.hwnd) break;
+        if (parent.pswpHandles[i] == hwnd) break;
     }
     if (i == count) {
         return -1;
@@ -1946,11 +1946,16 @@ static int getDeferredWindowPos (Composite parent, SWP swp) {
 
 void setBounds (int x, int y, int width, int height, int flags) {
     SWP swp = new SWP ();
-    int parentHeight = -1;
+    int parentHeight;
+    int pendingFlags = 0;
     if (parent != null && parent.pswp != 0) {
-        parentHeight = getDeferredWindowPos (parent, swp);
-    }
-    if (parentHeight == -1) {
+        parentHeight = getDeferredWindowPos (parent, handle, swp);
+        if (parentHeight == -1) {
+            parentHeight = queryBounds (swp);
+        } else {
+            pendingFlags = swp.fl;
+        }
+    } else {
         parentHeight = getBounds (swp);
     }
     if ((flags & OS.SWP_MOVE) != 0) {
@@ -1968,7 +1973,7 @@ void setBounds (int x, int y, int width, int height, int flags) {
         return;
     }
     swp.hwnd = handle;
-    swp.fl = flags;
+    swp.fl = flags | pendingFlags;
     if (parent.pswp == 0) {
         OS.WinSetWindowPos (handle, 0, swp.x, swp.y, swp.cx, swp.cy, flags);
         return;

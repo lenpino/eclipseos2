@@ -17,6 +17,8 @@ import org.eclipse.swt.graphics.PaletteData;
 import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.internal.pm.OS;
+import org.eclipse.swt.internal.pm.SWP;
+import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
@@ -29,6 +31,7 @@ import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.List;
 import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.Layout;
 import org.eclipse.swt.widgets.ProgressBar;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.TabFolder;
@@ -121,6 +124,62 @@ public class SWT039_01 extends SWTTestCase {
 		check(resizes == 0, name + ": the same size is no Resize (" + resizes + ")");
 	}
 
+	void checkPreferencePageSizing() {
+		Shell dialog = new Shell(shell, SWT.DIALOG_TRIM);
+		try {
+			dialog.setLayout(new FillLayout());
+			Composite pages = new Composite(dialog, SWT.NONE);
+			Composite first = new Composite(pages, SWT.NONE);
+			pages.setLayout(new Layout() {
+				protected Point computeSize(Composite parent, int wHint, int hHint, boolean changed) {
+					return new Point(wHint == SWT.DEFAULT ? 240 : wHint, hHint == SWT.DEFAULT ? 140 : hHint);
+				}
+				protected void layout(Composite parent, boolean changed) {
+					Rectangle area = parent.getClientArea();
+					Control[] children = parent.getChildren();
+					for (int i = 0; i < children.length; i++) children[i].setSize(area.width, area.height);
+				}
+			});
+			dialog.setBounds(60, 60, 280, 200);
+			dialog.open();
+			pump(dialog);
+			Composite second = new Composite(pages, SWT.NONE);
+			Canvas field = new Canvas(second, SWT.NONE);
+			field.setBounds(10, 10, 100, 25);
+			Color red = display.getSystemColor(SWT.COLOR_RED);
+			field.setBackground(red);
+			Point size = dialog.getSize();
+			dialog.setSize(size.x + 100, size.y);
+			first.setVisible(false);
+			pump(dialog);
+			final Rectangle area = pages.getClientArea();
+			check(first.getBounds().equals(area) && second.getBounds().equals(area),
+				"Resizing preference pages with setSize retains their position at the top of the container");
+			check(pel(field, 5, 5) == rgb(red.getRGB()), "The new preference page is painted inside the dialog");
+
+			pages.setLayout(new Layout() {
+				protected Point computeSize(Composite parent, int wHint, int hHint, boolean changed) {
+					return new Point(240, 140);
+				}
+				protected void layout(Composite parent, boolean changed) {
+					Control[] children = parent.getChildren();
+					for (int i = 0; i < children.length; i++) {
+						children[i].setSize(140, 80);
+						children[i].setLocation(12, 18);
+					}
+					SWP pending = new SWP();
+					OS.WinQueryWindowPos(children[0].handle, pending);
+					check(pending.cx == area.width, "sizing a sibling leaves the earlier position queued");
+				}
+			});
+			pages.layout();
+			check(second.getBounds().equals(new Rectangle(12, 18, 140, 80)),
+				"A deferred setLocation keeps the size queued for the same control");
+		} finally {
+			dialog.dispose();
+		}
+	}
+
 	void initComponents() {
 		sayObjective("Automatic checks");
 		shell.setSize(400, 300);
@@ -141,6 +200,7 @@ public class SWT039_01 extends SWTTestCase {
 			new Table(shell, SWT.BORDER),
 		};
 		for (int i = 0; i < controls.length; i++) checkControl(controls[i]);
+		checkPreferencePageSizing();
 		/* The shell itself */
 		listen(shell);
 		settle();

@@ -32,7 +32,8 @@ public class ProgressBar extends Control {
         int maxRange = 100;
         int selection = 0;
         int minRange = 0;
-        int position;
+        int lastRequestedPixel = -1;
+        int lastShaftLength;
 	static final int ProgressBarProc;
         static final PSZ ProgressBarClass = PSZ.getAtom (OS.WC_SLIDER);
 	static {
@@ -199,7 +200,9 @@ public boolean setFocus () {
 }
 
 public void setBounds (int x, int y, int width, int height) {
+	checkWidget ();
 	OS.WinSendMsg(handle, OS.SLM_SETSLIDERINFO, OS.MPFROM2SHORT((short)OS.SMA_SHAFTDIMENSIONS, (short)0), height);
+	lastRequestedPixel = -1;
 	super.setBounds(x, y, width, height);
 }
 //void setForegroundPixel (int pixel) {
@@ -230,8 +233,9 @@ public void setBounds (int x, int y, int width, int height) {
  */
 public void setMaximum (int value) {
 	checkWidget ();
-	if (0 <= minRange && minRange < value) {
+	if (0 <= minRange && minRange < value && maxRange != value) {
 		maxRange = value;
+		lastRequestedPixel = -1;
 	}
 }
 
@@ -249,8 +253,9 @@ public void setMaximum (int value) {
 */
 public void setMinimum (int value) {
 	checkWidget ();
-	if (0 <= value && value < maxRange) {
+	if (0 <= value && value < maxRange && minRange != value) {
 		minRange = value;
+		lastRequestedPixel = -1;
 	}
 }
 
@@ -277,6 +282,9 @@ public void setSelection (int value) {
         int pixelPos = maxRange == 0 ? 0 : ((value*totalPixels)/maxRange);
         if (pixelPos > totalPixels - 1) pixelPos = totalPixels - 1;
         if (pixelPos < 0) pixelPos = 0;
+        if (pixelPos == lastRequestedPixel && totalPixels == lastShaftLength) return;
+        int requestedPixel = pixelPos;
+        lastRequestedPixel = -1;
         /*
         * The slider ignores the positions near the end that it does not accept (measured
         * 2026-11-22: from 298 of 299 it kept the last one accepted, and the bar did not
@@ -285,7 +293,13 @@ public void setSelection (int value) {
         for (int i = 0; i < 16 && pixelPos >= 0; i++, pixelPos--) {
                 OS.WinSendMsg(handle, OS.SLM_SETSLIDERINFO, OS.MPFROM2SHORT((short)OS.SMA_SLIDERARMPOSITION, (short)OS.SMA_RANGEVALUE), pixelPos);
                 int got = OS.WinSendMsg(handle, OS.SLM_QUERYSLIDERINFO, OS.MPFROM2SHORT((short)OS.SMA_SLIDERARMPOSITION, (short)OS.SMA_RANGEVALUE), 0);
-                if (OS.SHORT1FROMMP(got) == pixelPos) break;
+                if (OS.SHORT1FROMMP(got) == pixelPos) {
+                    if (totalPixels > 0) {
+                        lastRequestedPixel = requestedPixel;
+                        lastShaftLength = totalPixels;
+                    }
+                    break;
+                }
         }
         /*
         * The slider paints only what changed (the blue) and not its frame: a bar shown
@@ -298,7 +312,9 @@ public void setSelection (int value) {
 }
 
 public void setSize (int width, int height) {
+	checkWidget ();
 	OS.WinSendMsg(handle, OS.SLM_SETSLIDERINFO, OS.MPFROM2SHORT((short)OS.SMA_SHAFTDIMENSIONS, (short)0), height);
+	lastRequestedPixel = -1;
 	super.setSize(width, height);
 }
 
@@ -315,6 +331,14 @@ PSZ windowClass () {
 
 int windowProc () {
 	return ProgressBarProc;
+}
+
+int windowProc (int msg, int mp1, int mp2) {
+	boolean geometryChanged = msg == OS.WM_SIZE || msg == OS.WM_PRESPARAMCHANGED || msg == OS.WM_SHOW;
+	if (geometryChanged) lastRequestedPixel = -1;
+	int result = super.windowProc (msg, mp1, mp2);
+	if (geometryChanged) lastRequestedPixel = -1;
+	return result;
 }
 
 /*MRESULT wmDrawChild (int mp1, int mp2) {
