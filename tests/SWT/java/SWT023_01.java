@@ -22,7 +22,9 @@ import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.internal.pm.CURSORINFO;
 import org.eclipse.swt.internal.pm.OS;
+import org.eclipse.swt.internal.pm.RECTL;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Control;
@@ -189,10 +191,21 @@ public class SWT023_01 extends SWTTestCase {
 		key(text, OS.VK_BACKSPACE, (char) 8);
 		check(text.getText().equals("acd"), "backspace deletes: " + text.getText());
 		text.setText("0123456789\nsecond");
+		Text other = new Text(window, SWT.BORDER);
+		other.setBounds(0, 174, 200, 24);
+		check(other.forceFocus(), "a different field initially has keyboard focus");
 		pump(text);
 		Point at = text.getLocationAtOffset(5);
 		click(text, at.x + 1, at.y + text.getLineHeight() / 2);
 		check(text.getCaretOffset() == 5, "a click puts the caret there: " + text.getCaretOffset());
+		check(text.isFocusControl(), "a click gives the editor keyboard focus even with scroll bars");
+		CURSORINFO cursor = new CURSORINFO();
+		RECTL nativeBounds = new RECTL();
+		OS.WinQueryWindowRect(text.handle, nativeBounds);
+		check(OS.WinQueryCursorInfo(OS.HWND_DESKTOP, cursor) && cursor.hwnd == text.handle &&
+			cursor.x == at.x && nativeBounds.yTop - cursor.y - cursor.cy == at.y,
+			"the native insertion cursor is at the clicked character");
+		other.dispose();
 
 		/* Scrolling */
 		StringBuffer many = new StringBuffer();

@@ -98,7 +98,7 @@ public class OS {
 
     /* Predefined window handles */
     public static final int HWND_DESKTOP =      1;
-    //public static final int HWND_OBJECT =       2;
+    public static final int HWND_OBJECT =       2;
     public static final int HWND_TOP =          3;
     public static final int HWND_BOTTOM =       4;
 
@@ -482,7 +482,7 @@ public class OS {
 //    public static final int QW_PREV =       1;
     public static final int QW_TOP =        2;
 //    public static final int QW_BOTTOM =     3;
-//    public static final int QW_OWNER =      4;
+    public static final int QW_OWNER =      4;
     public static final int QW_PARENT =     5;
 //    public static final int QW_NEXTTOP =    6;
 //    public static final int QW_PREVTOP =    7;

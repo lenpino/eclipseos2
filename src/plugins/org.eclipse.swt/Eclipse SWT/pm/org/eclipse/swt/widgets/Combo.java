@@ -59,6 +59,7 @@ public class Combo extends Composite {
 	 */
 //	public static final int LIMIT;
         short textLimit = 32;
+	int dropDownList;
         static final int ComboProc;
         static final PSZ ComboClass;
 	/*
@@ -344,6 +345,20 @@ public Point computeSize (int wHint, int hHint, boolean changed) {
 void createHandle () {
 	super.createHandle ();
 	state &= ~CANVAS;
+	if ((style & SWT.DROP_DOWN) != 0) {
+		/* PM keeps the hidden list under the object window, owned by the combo. */
+		int windows = OS.WinBeginEnumWindows (OS.HWND_OBJECT);
+		if (windows == 0) return;
+		int child;
+		while ((child = OS.WinGetNextWindow (windows)) != 0) {
+			if (OS.WinQueryWindow (child, OS.QW_OWNER) == handle &&
+					OS.WinQueryWindowUShort (child, OS.QWS_ID) == OS.CBID_LIST) {
+				dropDownList = child;
+				break;
+			}
+		}
+		OS.WinEndEnumWindows (windows);
+	}
 }
 
 int defaultBackground () {
@@ -646,7 +661,7 @@ boolean hasFocus () {
 	if (hwndFocus == 0) return false;
 	int hwndText = OS.WinWindowFromID(handle, OS.CBID_EDIT);
 	if (hwndFocus == hwndText) return true;
-	int hwndList = OS.WinWindowFromID(handle, OS.CBID_LIST);
+	int hwndList = dropDownList != 0 ? dropDownList : OS.WinWindowFromID (handle, OS.CBID_LIST);
 	if (hwndFocus == hwndList) return true;
 	return false;
 }
@@ -957,43 +972,10 @@ public void select (int index) {
 //	if (hwndList != 0) OS.InvalidateRect (hwndList, null, true);
 //}
 
-MRESULT WM_PAINT (int mp1, int mp2) {
-	/*
-	* The window of a drop down combo box of PM includes the list (see
-	* setBounds) and nothing paints the part below the text field while
-	* the list is closed: the parent clips its children. It is painted
-	* with the background of the parent, as the parent did before.
-	*/
-	if ((style & SWT.DROP_DOWN) != 0) {
-		int hwndList = OS.WinWindowFromID (handle, OS.CBID_LIST);
-		if (hwndList == 0 || !OS.WinIsWindowVisible (hwndList)) {
-			RECTL rcl = new RECTL ();
-			OS.WinQueryWindowRect (handle, rcl);
-			rcl.yTop -= getTextHeight ();
-			if (rcl.yTop > 0) {
-				int hps = OS.WinGetPS (handle);
-				int hPalette = getDisplay ().hPalette;
-				if (hPalette == 0) {
-					OS.GpiCreateLogColorTable (hps, 0, OS.LCOLF_RGB, 0, 0, null);
-				} else {
-					OS.GpiSelectPalette (hps, hPalette);
-				}
-				OS.WinFillRect (hps, rcl, parent.getBackgroundPixel ());
-				OS.WinReleasePS (hps);
-			}
-		}
-	}
-	return super.WM_PAINT (mp1, mp2);
-}
-
 public Rectangle getBounds () {
 	checkWidget ();
 	Rectangle bounds = super.getBounds ();
-	/*
-	* Windows gives the height of the text field of a drop down combo
-	* box. The window of PM includes the list (see setBounds), so the
-	* height is that of the text field, as computeSize gives it.
-	*/
+	/* The SWT bounds include only the entry field of a dropdown. */
 	if ((style & SWT.DROP_DOWN) != 0) bounds.height = getTextHeight ();
 	return bounds;
 }
@@ -1007,26 +989,10 @@ public Point getSize () {
 }
 
 void setBounds (int x, int y, int width, int height, int flags) {
-	/*
-	* Feature in Windows. If the combo box has the CBS_DROPDOWN
-	* or CBS_DROPDOWNLIST style, Windows uses the height that the
-	* programmer sets in SetWindowPos () to control height of the
-	* drop down list.  When the width is non-zero, Windows remembers
-	* this value and sets the height to be the height of the text
-	* field part of the combo box.  If the width is zero, Windows
-	* allows the height to have any value.  Therefore, when the
-	* programmer sets and then queries the height, the values can
-	* be different depending on the width.  The problem occurs when
-	* the programmer uses computeSize () to determine the preferred
-	* height (always the height of the text field) and then uses
-	* this value to set the height of the combo box.  The result
-	* is a combo box with a zero size drop down list.  The fix, is
-	* to always set the height to show a fixed number of combo box
-	* items and ignore the height value that the programmer supplies.
-	*/
 	if ((style & SWT.DROP_DOWN) != 0) {
-		int textHeight = getTextHeight();
-		super.setBounds (x, y, width, textHeight + (textHeight * 5) + 2, flags);
+		/* Only the entry field participates in sibling clipping. The list is a desktop popup. */
+		int textHeight = getTextHeight ();
+		super.setBounds (x, y, width, dropDownList != 0 ? textHeight : textHeight * 6 + 2, flags);
 		return;
 	}
 
@@ -1385,12 +1351,30 @@ MRESULT WM_CHAR (int mp1, int mp2){
 //	return result; 
 //}
 
+void positionDropDownList () {
+	if (dropDownList == 0) return;
+	RECTL bounds = new RECTL ();
+	OS.WinQueryWindowRect (handle, bounds);
+	int [] points = {bounds.xLeft, bounds.yBottom, bounds.xRight, bounds.yTop};
+	OS.WinMapWindowPoints (handle, OS.HWND_DESKTOP, points, 2);
+	int below = points [1];
+	int above = OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - points [3];
+	int height = getItemHeight () * 5 + 4;
+	boolean openBelow = below >= height || below >= above;
+	height = Math.min (height, Math.max (0, openBelow ? below : above));
+	OS.WinSetWindowPos (dropDownList, 0, points [0], openBelow ? below - height : points [3],
+			bounds.xRight - bounds.xLeft, height, OS.SWP_MOVE | OS.SWP_SIZE);
+}
+
 MRESULT wmControlChild (int mp1, int mp2) {
     int code = mp1 >> 16;
 	switch (code) {
                 case OS.CBN_EFCHANGE:
 			sendEvent (SWT.Modify);
 			if (isDisposed ()) return MRESULT.ZERO;
+			break;
+		case OS.CBN_SHOWLIST:
+			positionDropDownList ();
 			break;
 		case OS.CBN_LBSELECT:
 			if (isDisposed ()) return MRESULT.ZERO;

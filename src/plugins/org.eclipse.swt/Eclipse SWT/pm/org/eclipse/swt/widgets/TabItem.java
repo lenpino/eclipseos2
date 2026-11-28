@@ -205,13 +205,14 @@ public void setControl (Control control) {
 	Control oldControl = this.control, newControl = control;
 	this.control = control;
 	int index = parent.indexOf (this);
-        OS.WinSendMsg (parent.handle, OS.BKM_SETPAGEWINDOWHWND, this.parent.itemsID[index], control.handle);
+	// SWT sizes and shows the page itself. Associating the HWND with PM would
+	// reparent it into an internal notebook window, hiding it from SWT layouts.
 	if (index != parent.getSelectionIndex ()) {
 		if (newControl != null) newControl.setVisible (false);
 		return;
 	}
 	if (newControl != null) {
-		newControl.setBounds (parent.getClientArea ());
+		parent.positionPage (newControl);
 		newControl.setVisible (true);
 	}
 	if (oldControl != null) oldControl.setVisible (false);

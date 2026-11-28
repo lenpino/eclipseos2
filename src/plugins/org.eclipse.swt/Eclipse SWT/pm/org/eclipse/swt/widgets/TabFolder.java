@@ -163,61 +163,32 @@ protected void checkSubclass () {
 	if (!isValidSubclass ()) error (SWT.ERROR_INVALID_SUBCLASS);
 }
 
-//public Point computeSize (int wHint, int hHint, boolean changed) {
-//	checkWidget ();
-//      RECTL rcl = new RECTL ();
-//      RECTL insetRect = new RECTL ();
-//      WinQueryWindowPos(hwndDialog, &swpDialog);
-//      OS.WinQueryWindowPos(handle, rcl);
-//      insetRect.yBottom=insetRect.xLeft=0;
-//      insetRect.xRight=rcl.cx;
-//      insetRect.yTop=rcl.cy;
-//      Return size of notebook page in pixel for given notebook window size (with tab text size set)
+public Rectangle computeTrim (int x, int y, int width, int height) {
+	checkWidget ();
+	RECTL rect = new RECTL ();
+	// PM needs a nonempty page rectangle to compute the notebook trim.
+	int pageWidth = Math.max (1, width);
+	int pageHeight = Math.max (1, height);
+	rect.xRight = pageWidth;
+	rect.yTop = pageHeight;
+	if (OS.WinSendMsg (handle, OS.BKM_CALCPAGERECT, rect, false) == 0) {
+		return super.computeTrim (x, y, width, height);
+	}
+	return new Rectangle (x + rect.xLeft, y + pageHeight - rect.yTop,
+		width + rect.xRight - rect.xLeft - pageWidth,
+		height + rect.yTop - rect.yBottom - pageHeight);
+}
 
-//      OS.WinSendMsg(hwndNotebook, BKM_CALCPAGERECT, insetRect, true);
-//      Calculate notebook size so that notebook dialog page fits into the notebook page
-
-//      swpNB.cx-=(rectlNB.xRight-rectlNB.xLeft)-ptlNB.x;
-//      swpNB.cy-=(rectlNB.yTop-rectlNB.yBottom)-ptlNB.y;
-//
-
-//	RECT insetRect = new RECT (), itemRect = new RECT ();
-//	OS.SendMessage (handle, OS.TCM_ADJUSTRECT, 0, insetRect);
-//	int width = insetRect.left - insetRect.right, height = 0;
-//	int count = OS.SendMessage (handle, OS.TCM_GETITEMCOUNT, 0, 0);
-//	if (count != 0) {
-//		OS.SendMessage (handle, OS.TCM_GETITEMRECT, count - 1, itemRect);
-//		width = Math.max (width, itemRect.right - insetRect.right);
-//	}
-	Point size;
-//	if (layout != null) {
-//		size = layout.computeSize (this, wHint, hHint, changed);
-//	} else {
-//		size = minimumSize ();
-//	}
-//	if (size.x == 0) size.x = DEFAULT_WIDTH;
-//	if (size.y == 0) size.y = DEFAULT_HEIGHT;
-//	if (wHint != SWT.DEFAULT) size.x = wHint;
-//	if (hHint != SWT.DEFAULT) size.y = hHint;
-//	width = Math.max (width, size.x);
-//	height = Math.max (height, size.y);
-//	Rectangle trim = computeTrim (0, 0, width, height);
-//	width = trim.width;  height = trim.height;
-//	return new Point (width, height);
-//}
-
-//public Rectangle computeTrim (int x, int y, int width, int height) {
-//	checkWidget ();
-//	RECT rect = new RECT ();
-//	OS.SetRect (rect, x, y, x + width, y + height);
-//	OS.SendMessage (handle, OS.TCM_ADJUSTRECT, 1, rect);
-//	int border = getBorderWidth ();
-//	rect.left -= border;  rect.right += border;
-//	rect.top -= border;  rect.bottom += border;
-//	int newWidth = rect.right - rect.left;
-//	int newHeight = rect.bottom - rect.top;
-//	return new Rectangle (rect.left, rect.top, newWidth, newHeight);
-//}
+Point minimumSize () {
+	int width = 0, height = 0;
+	Control [] children = _getChildren ();
+	for (int i = 0; i < children.length; i++) {
+		Point preferred = children [i].computeSize (SWT.DEFAULT, SWT.DEFAULT);
+		width = Math.max (width, preferred.x);
+		height = Math.max (height, preferred.y);
+	}
+	return new Point (width, height);
+}
 
 void createItem (TabItem item, int index) {
 	int count = OS.WinSendMsg (handle, OS.BKM_QUERYPAGECOUNT, 0, OS.BKA_END);
@@ -325,11 +296,9 @@ public Rectangle getClientArea () {
 
         OS.WinSendMsg(handle, OS.BKM_CALCPAGERECT, rect, true);
 
-	int width = rect.xRight - rect.xLeft;
-	int height = rect.yTop - rect.yBottom;
-        int y = swp.cy-height;
-
-	return new Rectangle (0, y, width, height);
+	int width = Math.max (0, rect.xRight - rect.xLeft);
+	int height = Math.max (0, rect.yTop - rect.yBottom);
+	return new Rectangle (rect.xLeft, swp.cy - rect.yTop, width, height);
 }
 
 /**
@@ -605,7 +574,7 @@ void setSelection (int index, boolean notify) {
 		TabItem item = items [newIndex];
 		Control control = item.control;
 		if (control != null && !control.isDisposed ()) {
-			control.setBounds (getClientArea ());
+			positionPage (control);
 			control.setVisible (true);
 		}
 		if (notify) {
@@ -615,6 +584,12 @@ void setSelection (int index, boolean notify) {
 		}
 	}
 }
+void positionPage (Control control) {
+	control.setBounds (getClientArea ());
+	// PM's internal page surface can cover a page managed by SWT.
+	if (!control.isDisposed ()) control.moveAbove (null);
+}
+
 boolean hasToolTip () {
 	if (super.hasToolTip ()) return true;
 	if (items == null) return false;
@@ -800,13 +775,15 @@ MRESULT WM_SIZE (int mp1, int mp2) {
 //	* WM_SIZE message.
         //	*/
 	if (isDisposed ()) return result;
+	if (result == null) result = new MRESULT (callWindowProc (OS.WM_SIZE, mp1, mp2));
+	if (isDisposed ()) return result;
         int pageID = OS.WinSendMsg (handle, OS.BKM_QUERYPAGEID, 0, OS.MPFROM2SHORT((short)OS.BKA_TOP,(short)OS.BKA_MAJOR));
         int index = getTabIndex(pageID);
 	if (index != -1) {
 		TabItem item = items [index];
 		Control control = item.control;
 		if (control != null && !control.isDisposed ()) {
-			control.setBounds (getClientArea ());
+			positionPage (control);
 		}
 	}
 	return result;
@@ -869,7 +846,7 @@ MRESULT wmControlChild (int mp1, int mp2) {
 				Control control = item.control;
 				if (control != null && !control.isDisposed ()) {
 					if (code == OS.BKN_PAGESELECTED) {
-						control.setBounds (getClientArea ());
+						positionPage (control);
 					}
 					control.setVisible (code == OS.BKN_PAGESELECTED);
 				}

@@ -567,10 +567,16 @@ MRESULT WM_QUERYDLGCODE (int mp1, int mp2) {
 MRESULT WM_BUTTON1DOWN (int mp1, int mp2) {
 	MRESULT result = super.WM_BUTTON1DOWN (mp1, mp2);
 
-	/* Set focus for a canvas with no children */
+	/* PM implements a canvas's scroll bars and their corner as child windows. */
 	if ((state & CANVAS) != 0) {
 		if ((style & SWT.NO_FOCUS) != 0) return result;
-		if (OS.WinQueryWindow (handle, OS.QW_TOP) == 0) setFocus ();
+		int child = OS.WinQueryWindow (handle, OS.QW_TOP);
+		while (child != OS.NULLHANDLE) {
+			if (child != hwndCorner && (horizontalBar == null || child != horizontalBar.hwndBar) &&
+				(verticalBar == null || child != verticalBar.hwndBar)) return result;
+			child = OS.WinQueryWindow (child, OS.QW_NEXT);
+		}
+		setFocus ();
 	}
 	return result;
 }

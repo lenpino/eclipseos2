@@ -54,7 +54,7 @@ import org.eclipse.swt.events.*;
  * </p>
  */
 public class Tree extends Composite {
-	TreeItem [] items;
+	ItemSlots items;
 	/* Programmatic changes must not send the events of the user's ones */
 	boolean ignoreSelect, ignoreExpand;
 	/*
@@ -79,6 +79,7 @@ public class Tree extends Composite {
 	boolean checkClick;
 	static final int CHECK_GAP = 4;
 	int cnrInfoPtr;
+	int textOffsetWithoutImage;
 
 	static final int TreeProc;
 	static final PSZ TreeClass =  PSZ.getAtom (OS.WC_CONTAINER);
@@ -201,8 +202,7 @@ int firstChild (int hParent) {
 TreeItem itemOf (int hRecord) {
 	if (hRecord == 0 || hRecord == -1 || items == null) return null;
 	int id = peek (hRecord + REC_SIZE);
-	if (id < 0 || id >= items.length) return null;
-	TreeItem item = items [id];
+	TreeItem item = (TreeItem) items.get (id);
 	return item != null && item.handle == hRecord ? item : null;
 }
 
@@ -351,50 +351,54 @@ void createHandle () {
 
 void createItem (TreeItem item, int hParent, int hInsertAfter) {
 	item.foreground = item.background = -1;
-	int id = 0;
-	while (id < items.length && items [id] != null) id++;
-	if (id == items.length) {
-		TreeItem [] newItems = new TreeItem [items.length + 4];
-		System.arraycopy (items, 0, newItems, 0, items.length);
-		items = newItems;
-	}
-
-	/* The record, with the id of the item in its extra bytes, and its (empty) text */
-	int hItem = send (OS.CM_ALLOCRECORD, 4, 1);
-	if (hItem == 0 || hItem == -1) error (SWT.ERROR_NO_HANDLES);
-	poke (hItem + REC_SIZE, id);
-	item.handle = hItem;
-	item.setRecordText (hItem, "");
-
-	/* RECORDINSERT: cb, pRecordOrder, pRecordParent, fInvalidateRecord, zOrder, cRecordsInsert */
 	int insert = allocate (24);
-	poke (insert, 24);
-	poke (insert + 4, hInsertAfter);
-	poke (insert + 8, hParent);
-	poke (insert + 12, OS.TRUE);
-	poke (insert + 16, OS.CMA_TOP);
-	poke (insert + 20, 1);
-	/*
-	* The container selects the first record that is inserted in it, and
-	* tells so: it is the cursor, the tree has no selection (see the fields).
-	*/
+	int id = -1, hItem = 0;
+	boolean inserted = false;
 	boolean oldIgnore = ignoreSelect;
-	ignoreSelect = true;
-	int count = send (OS.CM_INSERTRECORD, hItem, insert);
-	OS.free (insert);
-	ignoreSelect = oldIgnore;
-	if (count != 0 && (peek (hItem + REC_FLAGS) & OS.CRA_SELECTED) != 0) cursorHandle = hItem;
-	if (count == 0) {
-		item.freeText ();
-		item.handle = 0;
-		error (SWT.ERROR_ITEM_NOT_ADDED);
+	try {
+		id = items.reserve ();
+		/* The record, with the id of the item in its extra bytes, and its (empty) text */
+		hItem = send (OS.CM_ALLOCRECORD, 4, 1);
+		if (hItem == 0 || hItem == -1) error (SWT.ERROR_NO_HANDLES);
+		poke (hItem + REC_SIZE, id);
+		item.handle = hItem;
+		item.setRecordText (hItem, "");
+
+		/* RECORDINSERT: cb, pRecordOrder, pRecordParent, fInvalidateRecord, zOrder, cRecordsInsert */
+		poke (insert, 24);
+		poke (insert + 4, hInsertAfter);
+		poke (insert + 8, hParent);
+		poke (insert + 12, OS.TRUE);
+		poke (insert + 16, OS.CMA_TOP);
+		poke (insert + 20, 1);
+		/*
+		* The container selects the first record that is inserted in it, and
+		* tells so: it is the cursor, the tree has no selection (see the fields).
+		*/
+		ignoreSelect = true;
+		inserted = send (OS.CM_INSERTRECORD, hItem, insert) > 0;
+		if (!inserted) error (SWT.ERROR_ITEM_NOT_ADDED);
+		items.set (id, item);
+		if ((peek (hItem + REC_FLAGS) & OS.CRA_SELECTED) != 0) cursorHandle = hItem;
+	} finally {
+		ignoreSelect = oldIgnore;
+		if (!inserted && id != -1) {
+			items.release (id);
+			if (hItem != 0 && hItem != -1) {
+				/* Reuse the insert buffer as the array of record pointers. */
+				poke (insert, hItem);
+				send (OS.CM_FREERECORD, insert, 1);
+			}
+			item.freeText ();
+			item.handle = 0;
+		}
+		OS.free (insert);
 	}
-	items [id] = item;
 }
 
 void createWidget () {
 	super.createWidget ();
-	items = new TreeItem [4];
+	items = new ItemSlots ();
 }
 
 int defaultBackground () {
@@ -410,12 +414,12 @@ void destroyItem (TreeItem item) {
 	for (int i=0; i<children.length; i++) {
 		if (children [i] != null && !children [i].isDisposed ()) children [i].dispose ();
 	}
+	int id = peek (item.handle + REC_SIZE);
 	int array = allocate (4);
 	poke (array, item.handle);
 	send (OS.CM_REMOVERECORD, array, OS.MPFROM2SHORT ((short) 1, (short) (OS.CMA_FREE | OS.CMA_INVALIDATE)));
 	OS.free (array);
-	int id = peek (item.handle + REC_SIZE);
-	if (0 <= id && id < items.length && items [id] == item) items [id] = null;
+	if (items.get (id) == item) items.release (id);
 	if (cursorHandle == item.handle) cursorHandle = 0;
 	if (anchor == item) anchor = null;
 }
@@ -611,8 +615,8 @@ public int getSelectionCount () {
 }
 
 void releaseWidget () {
-	for (int i=0; i<items.length; i++) {
-		TreeItem item = items [i];
+	for (int i=0; i<items.limit (); i++) {
+		TreeItem item = (TreeItem) items.get (i);
 		if (item != null && !item.isDisposed ()) {
 			item.releaseWidget ();
 			item.releaseHandle ();
@@ -636,14 +640,14 @@ public void removeAll () {
 	checkWidget ();
 	/* No records at all, and the container frees the ones it allocated */
 	send (OS.CM_REMOVERECORD, 0, OS.MPFROM2SHORT ((short) 0, (short) (OS.CMA_FREE | OS.CMA_INVALIDATE)));
-	for (int i=0; i<items.length; i++) {
-		TreeItem item = items [i];
+	for (int i=0; i<items.limit (); i++) {
+		TreeItem item = (TreeItem) items.get (i);
 		if (item != null && !item.isDisposed ()) {
 			item.releaseWidget ();
 			item.releaseHandle ();
 		}
 	}
-	items = new TreeItem [4];
+	items = new ItemSlots ();
 	cursorHandle = 0;
 	anchor = null;
 }
@@ -713,9 +717,12 @@ public void selectAll () {
 	checkWidget ();
 	if ((style & SWT.SINGLE) != 0) return;
 	int count = 0;
-	for (int i=0; i<items.length; i++) if (items [i] != null) count++;
+	for (int i=0; i<items.limit (); i++) if (items.get (i) != null) count++;
 	TreeItem [] all = new TreeItem [count];
-	for (int i=0, j=0; i<items.length; i++) if (items [i] != null) all [j++] = items [i];
+	for (int i=0, j=0; i<items.limit (); i++) {
+		TreeItem item = (TreeItem) items.get (i);
+		if (item != null) all [j++] = item;
+	}
 	setSelected (all, true);
 }
 
@@ -998,21 +1005,24 @@ String checkPrefix () {
  */
 Rectangle checkBounds (TreeItem item) {
 	if ((style & SWT.CHECK) == 0) return new Rectangle (0, 0, 0, 0);
-	/* RECTL: xLeft, yBottom, xRight, yTop. QUERYRECORDRECT: cb, pRecord, fRightSplitWindow, fsExtent */
-	int rect = allocate (16), query = allocate (16);
-	poke (query, 16);
-	poke (query + 4, item.handle);
-	poke (query + 12, OS.CMA_TEXT);
-	Rectangle result = new Rectangle (0, 0, 0, 0);
-	if (send (OS.CM_QUERYRECORDRECT, rect, query) != 0) {
-		int left = peek (rect), bottom = peek (rect + 4), top = peek (rect + 12);
-		int height = top - bottom, size = Math.min (Table.CHECK_SIZE, height);
-		int boxBottom = bottom + (height - size) / 2;
-		result = new Rectangle (left + 1, getHeight () - (boxBottom + size), size, size);
+	Rectangle text = item.getBounds (OS.CMA_TEXT);
+	if (text.height == 0) return text;
+	int x = text.x + 1 - textOffset (item);
+	int size = Math.min (Table.CHECK_SIZE, text.height);
+	return new Rectangle (x, text.y + (text.height + 1 - size) / 2, size, size);
+}
+
+int textOffset (TreeItem item) {
+	if (item.getImage () != null) return 0;
+	// PM reserves the same icon cell and gap even when the record has no image.
+	if (textOffsetWithoutImage == 0) {
+		Rectangle icon = item.getBounds (OS.CMA_ICON);
+		if (icon.width > 0) {
+			Rectangle text = item.getBounds (OS.CMA_TEXT);
+			textOffsetWithoutImage = Math.max (0, text.x - icon.x);
+		}
 	}
-	OS.free (query);
-	OS.free (rect);
-	return result;
+	return textOffsetWithoutImage;
 }
 
 /* The check box of an item changed by the user: a Selection with SWT.CHECK, as on Windows */
@@ -1083,6 +1093,18 @@ MRESULT wmDrawChild (int mp1, int mp2) {
 		background = item.background != -1 ? item.background : getBackgroundPixel ();
 	}
 	OS.GpiCreateLogColorTable (struct.hps, 0, OS.LCOLF_RGB, 0, 0, null);
+	int offset = textOffset (item);
+	if (offset != 0) {
+		// Repaint the part of the original text rectangle that the label has vacated.
+		RECTL trailing = new RECTL ();
+		trailing.xLeft = Math.max (struct.rclItem.xLeft, struct.rclItem.xRight - offset);
+		trailing.xRight = struct.rclItem.xRight;
+		trailing.yBottom = struct.rclItem.yBottom;
+		trailing.yTop = struct.rclItem.yTop;
+		OS.WinFillRect (struct.hps, trailing, getBackgroundPixel ());
+		struct.rclItem.xLeft -= offset;
+		struct.rclItem.xRight -= offset;
+	}
 	if ((style & SWT.CHECK) != 0) {
 		/* The check box in the room of the spaces, in the middle of the text (see checkBounds()), and the text after it */
 		int height = struct.rclItem.yTop - struct.rclItem.yBottom, size = Math.min (Table.CHECK_SIZE, height);
@@ -1109,15 +1131,14 @@ MRESULT wmDrawChild (int mp1, int mp2) {
 MRESULT drawImage (OWNERITEM struct) {
 	TreeItem item = itemOf (peek (struct.hItem));
 	if (item == null) return null;
+	Image image = item.getImage ();
+	if (image == null) return MRESULT.TRUE;
 	OS.GpiCreateLogColorTable (struct.hps, 0, OS.LCOLF_RGB, 0, 0, null);
 	OS.WinFillRect (struct.hps, struct.rclItem, getBackgroundPixel ());
-	Image image = item.getImage ();
-	if (image != null) {
-		Rectangle bounds = image.getBounds ();
-		int x = struct.rclItem.xLeft + (struct.rclItem.xRight - struct.rclItem.xLeft - bounds.width) / 2;
-		int y = struct.rclItem.yBottom + (struct.rclItem.yTop - struct.rclItem.yBottom - bounds.height) / 2;
-		image.internal_draw (struct.hps, x, y);
-	}
+	Rectangle bounds = image.getBounds ();
+	int x = struct.rclItem.xLeft + (struct.rclItem.xRight - struct.rclItem.xLeft - bounds.width) / 2;
+	int y = struct.rclItem.yBottom + (struct.rclItem.yTop - struct.rclItem.yBottom - bounds.height) / 2;
+	image.internal_draw (struct.hps, x, y);
 	OS.GpiCreateLogColorTable (struct.hps, OS.LCOL_RESET, OS.LCOLF_DEFAULT, 0, 0, null);
 	return new MRESULT (OS.TRUE);
 }

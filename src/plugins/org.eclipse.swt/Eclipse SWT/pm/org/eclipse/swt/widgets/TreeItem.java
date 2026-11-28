@@ -215,8 +215,8 @@ public Rectangle getBounds () {
 	*/
 	Rectangle text = getBounds (OS.CMA_TEXT);
 	if (text.width == 0 && text.height == 0) return text;
-	Rectangle row = getRowBounds ();
-	return new Rectangle (text.x, row.y, text.width, row.height);
+	Rectangle row = getBounds (OS.CMA_ICON | OS.CMA_TEXT);
+	return new Rectangle (text.x - parent.textOffset (this), row.y, text.width, row.height);
 }
 
 /*
@@ -224,7 +224,9 @@ public Rectangle getBounds () {
  * On Windows a click on the image is on the item as well.
  */
 Rectangle getRowBounds () {
-	return getBounds (OS.CMA_ICON | OS.CMA_TEXT);
+	Rectangle row = getBounds (OS.CMA_ICON | OS.CMA_TEXT);
+	if (row.width > 0) row.width = Math.max (0, row.width - parent.textOffset (this));
+	return row;
 }
 
 Rectangle getBounds (int parts) {
@@ -539,6 +541,7 @@ public void setGrayed (boolean grayed) {
 public void setImage (Image image) {
 	checkWidget ();
 	if (image != null && image.isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
+	boolean spacingChanged = (getImage () == null) != (image == null);
 	super.setImage (image);
 	/* RECORDCORE: hptrIcon 24, hptrMiniIcon 28, hbmBitmap 32, hbmMiniBitmap 36 */
 	int bitmap = 0, icon = 0;
@@ -550,7 +553,7 @@ public void setImage (Image image) {
 	Tree.poke (handle + 28, icon);
 	Tree.poke (handle + 32, bitmap);
 	Tree.poke (handle + 36, bitmap);
-	parent.invalidateRecord (handle, OS.CMA_NOREPOSITION);
+	parent.invalidateRecord (handle, OS.CMA_NOREPOSITION | (spacingChanged ? OS.CMA_ERASE : 0));
 }
 
 /*

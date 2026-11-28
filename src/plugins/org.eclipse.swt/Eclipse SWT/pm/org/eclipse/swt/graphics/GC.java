@@ -787,14 +787,15 @@ void drawBitmapTransparent (Image srcImage,
     }
     
     /* Find the RGB values for the transparent pixel. */
-    int transRGB = 0;
+    int transRGB;
+    boolean fixStretch = srcWidth != destWidth || srcHeight != destHeight;
     int depth = bm.cBitCount * bm.cPlanes;
     final int bmi_cbFix = 4;
     int[] bmi = null;
     int bmpPS = 0;
 
-    if (depth <= 8) {
-        /* Palette-based bitmap */
+    if (depth <= 8 && fixStretch && data.hwnd != 0) {
+        /* Reuse the temporary PS and palette when reading the pixels for scaling. */
         int numColors = 1 << depth;
         /* Create the BITMAPINFO2 */
         bmi = new int[bmi_cbFix + numColors];
@@ -808,12 +809,9 @@ void drawBitmapTransparent (Image srcImage,
         OS.GpiQueryBitmapBits (bmpPS, 0, 0, null, bmi);
         int offset = bmi_cbFix + srcImage.transparentPixel;
         transRGB = bmi [offset];
-	} else {
-		/* Direct color image */
-		int pixel = srcImage.transparentPixel;
-        transRGB =
-            ((pixel & 0xFF0000) >> 16) | (pixel & 0xFF00) | ((pixel & 0xFF) << 16);
-	}
+    } else {
+        transRGB = srcImage.transparentRGB (bm, data.hdc);
+    }
 
     int transColor = transRGB;
     int hPalette = data.device.hPalette;
@@ -832,7 +830,6 @@ void drawBitmapTransparent (Image srcImage,
     byte[] srcData = null;
 
     int rop = OS.ROP_SRCCOPY;
-    boolean fixStretch = (srcWidth != destWidth || srcHeight != destHeight);
     int oldColor = 0;
     int oldPattern = 0;
     if (fixStretch) {
@@ -2269,6 +2266,7 @@ void init (Drawable drawable, GCData data, int hps) {
     OS.GpiSetBackColor (hps, background);
 
     if (image != null) {
+        image.cachedTransparentRGB = -1;
         image.memGC = this;
         OS.GpiSetBitmap (hps, image.handle);
     } else if (data.hwnd != 0 && hPalette != 0) {

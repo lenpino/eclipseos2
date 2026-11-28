@@ -653,9 +653,10 @@ href="eclipseos2-xxe.css"
 
       <li>Without <code>WS_CLIPCHILDREN</code> a window paints over its
       children, and they are not told to paint again: an invalidated parent
-      erases them. The window of a drop down combo box includes its list, also
-      while the list is closed: its size is not that of what is seen (<a
-      href="swt020.html">step 020</a>).</li>
+      erases them. The original drop-down combo sizing and its background
+      workaround are recorded in <a href="swt020.html">step 020</a>. See
+      <a href="#eclipse-dialogs">Eclipse dialog tests</a> for the later fix
+      that lets neighboring controls paint.</li>
 
       <li><code>WinIsWindowVisible</code> is false while any parent is hidden,
       so it cannot tell whether a control is shown: a check of it made
@@ -727,6 +728,100 @@ href="eclipseos2-xxe.css"
       container, not a thin bar: it reports no pointer displacement for a
       sash. See <a href="diff.html">differences 011 and 012</a>.</li>
     </ul>
+
+    <h2 id="eclipse-dialogs">Eclipse dialog tests on OS/2</h2>
+
+    <h3>Search notebook size and page visibility</h3>
+
+    <p>File Search and Java Search were cut off at the bottom of the notebook.
+    The preferred size needs to include the preferred size of the page and the
+    native notebook trim. <code>BKM_CALCPAGERECT</code> converts between those
+    rectangles. The trim calculation requires a nonempty page rectangle.
+    Convert the result from PM's bottom-left origin to SWT's top-left origin
+    using the top edge of the page rectangle.</p>
+
+    <p><code>BKM_SETPAGEWINDOWHWND</code> reparents the page into an internal PM
+    window, which removes it from the direct SWT children used by layouts.
+    SWT keeps the page as a direct child, sizes it to the notebook client
+    area, and puts the selected page above the native page surface. On resize,
+    PM updates its geometry before SWT lays out the page.
+    <kbd>SWT039_01</kbd> checks packing, growth when a larger page is created
+    later, and the window that receives input after a native tab switch.</p>
+
+    <h3>Closed drop-down combos can cover other controls</h3>
+
+    <p>File Search and Help Search still showed missing fields and fragments of
+    labels after the notebook was sized correctly. The combo HWND formerly
+    reserved the height of the drop-down list while it was closed. That HWND
+    clipped siblings and a background fill below the entry field hid their
+    pixels. A logical <code>getBounds()</code> equal to the entry height could
+    hide the discrepancy from layout diagnostics. Measure the native bounds
+    with <code>WinQueryWindowPos</code> and use a contrasting background on
+    the control below the field to verify the paint result.</p>
+
+    <p>PM keeps the hidden list under <code>HWND_OBJECT</code> and retains the
+    combo as its owner. Match <code>QW_OWNER</code> and <code>CBID_LIST</code>
+    when locating it. The combo HWND is sized to the entry field. On
+    <code>CBN_SHOWLIST</code>, SWT gives the native list room for up to five
+    rows and positions it in desktop coordinates. It can open above the field
+    when the list does not fit below and there is more room above. <kbd>SWT039_01</kbd> checks the pixels below
+    editable and read-only combos before opening, while the list is open, and
+    after closing.</p>
+    <p><a href="https://www.bitsavers.org/pdf/ibm/pc/os2/OS2_3.x/G25H-7191-00_OS2_WARP_V3_Presentation_Manager_Programming_Reference_Volume_2_Oct94.pdf">IBM PM Programming Reference, volume II, combination-box notifications and container attributes</a></p>
+
+    <h3>Preferences pages moved out of the visible area</h3>
+
+    <p>Changing pages updated the title and could grow the dialog while the
+    content area went blank. The original JFace 2.0.1
+    <code>PreferenceDialog.PageLayout</code> reproduced it by sizing each
+    page with <code>setSize()</code> and relying on SWT to keep its position.
+    Inspecting the native bounds showed that a page was placed one full page
+    height below the top of its container.</p>
+
+    <p>During deferred positioning, <code>Control.setBounds()</code> looked
+    up a newly allocated <code>SWP</code> whose <code>hwnd</code> was zero.
+    The lookup matched an unused slot and used its zero-filled coordinates
+    as the current geometry. The lookup now uses the actual control HWND.
+    For repeated updates of the same window, the queue also retains the
+    pending size when a subsequent call only changes the location.
+    <kbd>SWT039_01</kbd> checks page bounds, visible pixels, and consecutive
+    <code>setSize()</code> and <code>setLocation()</code> calls in one layout.
+    The 88 checks passed on the VM and ArcaOS. The Preferences fix was also
+    verified with the original JFace dialog and confirmed in the IDE on
+    the VM.</p>
+
+    <p>The build tree and the installed Eclipse plug-in have separate copies
+    of <kbd>swt.jar</kbd>. On each machine, back up the installed JAR, copy
+    the new one to <kbd>plugins/org.eclipse.swt.pm_2.0.1/ws/pm/</kbd>, and
+    compare its checksum with the build output. The Preferences backups are
+    in <kbd>backup-preferences/swt.jar</kbd> under each Eclipse installation.
+    Restart Eclipse to load the copied JAR.</p>
+
+    <h3>Insertion caret in the editor</h3>
+
+    <p>A click could highlight the editor line while the insertion caret stayed
+    hidden. PM implements a canvas's scroll bars and their corner as child
+    windows. <code>Composite.WM_BUTTON1DOWN</code> skips those windows when
+    deciding whether the canvas should take focus. <kbd>SWT023_01</kbd>
+    starts with focus in another control and checks the focused editor and
+    the native caret position after clicking the text.</p>
+
+    <h3>Tree expand and collapse symbols</h3>
+
+    <p>Preferences uses <code>Tree</code>, which displays the native
+    <code>WC_CONTAINER</code> expand and collapse symbols. On ArcaOS, the
+    default raised symbols matched the on-screen rendering obtained by
+    supplying the system bitmaps <code>SBMP_TREEPLUS</code> and
+    <code>SBMP_TREEMINUS</code> explicitly. The flat plus in
+    <kbd>SWT023_02</kbd> belongs to SWT's <code>TableTree</code>. That widget
+    draws a rectangle and lines into its own images and displays them in a
+    <code>Table</code>.</p>
+
+    <p>The Eclipse tree keeps its native symbols. PM also permits an
+    application to supply custom glyphs through <code>CNRINFO.hbmExpanded</code>
+    and <code>CNRINFO.hbmCollapsed</code> with <code>CMA_TREEBITMAP</code>.
+    The container can continue handling expansion and collapse with those
+    resources.</p>
 
     <h2>The blog of the port</h2>
 

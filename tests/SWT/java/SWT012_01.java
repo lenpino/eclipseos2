@@ -583,8 +583,14 @@ public class SWT012_01 extends SWTTestCase {
 			items[i] = new TableItem(table, SWT.NONE);
 			items[i].setText("Item " + i);
 		}
+		table.select(3);
+		int freedId = recordId(recordOf(items[2]));
 		items[2].dispose();
 		check(items[2].isDisposed() && table.getItemCount() == 9 && table.getItem(2) == items[3], "dispose removes an item");
+		TableItem reused = new TableItem(table, SWT.NONE, 2);
+		check(recordId(recordOf(reused)) == freedId && table.getItem(2) == reused &&
+			table.getSelection()[0] == items[3], "a new row reuses the freed ID without changing the selection");
+		reused.dispose();
 		table.remove(0);
 		check(table.getItemCount() == 8 && table.getItem(0) == items[1], "remove(index)");
 		table.remove(new int[] {0, 3});
@@ -994,6 +1000,13 @@ public class SWT012_01 extends SWTTestCase {
 		settleTable(table);
 		check(!items[0].getChecked() && events[0] == 3 && last[0] == items[0], "the space bar changes the box of the item with the cursor: " + items[0].getChecked() + ", events " + events[0]);
 		window.dispose();
+	}
+
+	int recordId(int record) {
+		byte[] bytes = new byte[4];
+		OS.objcpy(bytes, record + 56); // SWT's ID follows RECORDCORE.
+		return (bytes[0] & 0xFF) | ((bytes[1] & 0xFF) << 8) |
+			((bytes[2] & 0xFF) << 16) | ((bytes[3] & 0xFF) << 24);
 	}
 
 	int recordOf(TableItem item) {

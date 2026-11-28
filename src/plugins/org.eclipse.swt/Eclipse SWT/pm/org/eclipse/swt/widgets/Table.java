@@ -50,7 +50,7 @@ import org.eclipse.swt.events.*;
  */
 public class Table extends Composite {
 	/* Items by id (the id is stored in the extra bytes of the record), and in the order they are shown */
-	TableItem [] items;
+	ItemSlots items;
 	java.util.Vector order;
 	/* The columns in the order they are shown. An implicit one is used while there are none. */
 	java.util.Vector columns;
@@ -305,56 +305,61 @@ int containerAttributes () {
 void createItem (TableItem item, int index) {
 	if (!(0 <= index && index <= order.size ())) error (SWT.ERROR_INVALID_RANGE);
 	item.foreground = item.background = -1;
-	int id = 0;
-	while (id < items.length && items [id] != null) id++;
-	if (id == items.length) {
-		TableItem [] newItems = new TableItem [items.length + 4];
-		System.arraycopy (items, 0, newItems, 0, items.length);
-		items = newItems;
-	}
-
-	/* The record, with the id of the item and the slots of the cells in its extra bytes */
-	int hItem = send (OS.CM_ALLOCRECORD, REC_EXTRA, 1);
-	if (hItem == 0 || hItem == -1) error (SWT.ERROR_NO_HANDLES);
-	Tree.poke (hItem + REC_ID, id);
-	item.handle = hItem;
-	/* Every cell points to an empty string before the record is inserted: it is painted at once */
-	byte [] cells = new byte [4 * MAX_COLUMNS];
-	for (int i=0; i<MAX_COLUMNS; i++) {
-		cells [4 * i] = (byte) emptyPtr;
-		cells [4 * i + 1] = (byte) (emptyPtr >> 8);
-		cells [4 * i + 2] = (byte) (emptyPtr >> 16);
-		cells [4 * i + 3] = (byte) (emptyPtr >> 24);
-	}
-	OS.objcpy (hItem + REC_SLOTS, cells);
-
-	/* RECORDINSERT: cb, pRecordOrder, pRecordParent, fInvalidateRecord, zOrder, cRecordsInsert */
-	int hAfter = index == order.size () ? OS.CMA_END : (index == 0 ? OS.CMA_FIRST : ((TableItem) order.elementAt (index - 1)).handle);
 	int insert = Tree.allocate (24);
-	Tree.poke (insert, 24);
-	Tree.poke (insert + 4, hAfter);
-	/*
-	* Every invalidation of a record costs time in proportion to the number of records
-	* (300 items took 5 seconds): the table is refreshed once, see refresh().
-	*/
-	Tree.poke (insert + 12, OS.FALSE);
-	Tree.poke (insert + 16, OS.CMA_TOP);
-	Tree.poke (insert + 20, 1);
+	int id = -1, hItem = 0;
+	boolean inserted = false;
 	boolean oldIgnore = ignoreSelect;
-	ignoreSelect = true;
-	int count = send (OS.CM_INSERTRECORD, hItem, insert);
-	OS.free (insert);
-	boolean selectedOnInsert = count != 0 && isRecordSelected (hItem);
-	if (selectedOnInsert) {
-		/* The container selects the first record that is inserted: a new table has no selection */
-		send (OS.CM_SETRECORDEMPHASIS, hItem, OS.MPFROM2SHORT ((short) 0, (short) OS.CRA_SELECTED));
+	boolean selectedOnInsert;
+	try {
+		id = items.reserve ();
+		/* The record, with the id of the item and the slots of the cells in its extra bytes */
+		hItem = send (OS.CM_ALLOCRECORD, REC_EXTRA, 1);
+		if (hItem == 0 || hItem == -1) error (SWT.ERROR_NO_HANDLES);
+		Tree.poke (hItem + REC_ID, id);
+		item.handle = hItem;
+		/* Every cell points to an empty string before the record is inserted: it is painted at once */
+		byte [] cells = new byte [4 * MAX_COLUMNS];
+		for (int i=0; i<MAX_COLUMNS; i++) {
+			cells [4 * i] = (byte) emptyPtr;
+			cells [4 * i + 1] = (byte) (emptyPtr >> 8);
+			cells [4 * i + 2] = (byte) (emptyPtr >> 16);
+			cells [4 * i + 3] = (byte) (emptyPtr >> 24);
+		}
+		OS.objcpy (hItem + REC_SLOTS, cells);
+
+		/* RECORDINSERT: cb, pRecordOrder, pRecordParent, fInvalidateRecord, zOrder, cRecordsInsert */
+		int hAfter = index == order.size () ? OS.CMA_END : (index == 0 ? OS.CMA_FIRST : ((TableItem) order.elementAt (index - 1)).handle);
+		Tree.poke (insert, 24);
+		Tree.poke (insert + 4, hAfter);
+		/*
+		* Every invalidation of a record costs time in proportion to the number of records
+		* (300 items took 5 seconds): the table is refreshed once, see refresh().
+		*/
+		Tree.poke (insert + 12, OS.FALSE);
+		Tree.poke (insert + 16, OS.CMA_TOP);
+		Tree.poke (insert + 20, 1);
+		ignoreSelect = true;
+		inserted = send (OS.CM_INSERTRECORD, hItem, insert) > 0;
+		if (!inserted) error (SWT.ERROR_ITEM_NOT_ADDED);
+		selectedOnInsert = isRecordSelected (hItem);
+		if (selectedOnInsert) {
+			/* The container selects the first record that is inserted: a new table has no selection */
+			send (OS.CM_SETRECORDEMPHASIS, hItem, OS.MPFROM2SHORT ((short) 0, (short) OS.CRA_SELECTED));
+		}
+		items.set (id, item);
+	} finally {
+		ignoreSelect = oldIgnore;
+		if (!inserted && id != -1) {
+			items.release (id);
+			if (hItem != 0 && hItem != -1) {
+				/* Reuse the insert buffer as the array of record pointers. */
+				Tree.poke (insert, hItem);
+				send (OS.CM_FREERECORD, insert, 1);
+			}
+			item.handle = 0;
+		}
+		OS.free (insert);
 	}
-	ignoreSelect = oldIgnore;
-	if (count == 0) {
-		item.handle = 0;
-		error (SWT.ERROR_ITEM_NOT_ADDED);
-	}
-	items [id] = item;
 	order.insertElementAt (item, index);
 	/* An unselected record leaves the order and hash of the selected handles unchanged. */
 	if (selectedOnInsert && order.size () > 1) selectionKey = selectionKey ();
@@ -366,7 +371,7 @@ void createWidget () {
 	* Before the container is created, which is done by the constructor of the
 	* superclass: the initializers of the fields would run after it.
 	*/
-	items = new TableItem [4];
+	items = new ItemSlots ();
 	order = new java.util.Vector ();
 	columns = new java.util.Vector ();
 	slotUsed = new boolean [MAX_COLUMNS];
@@ -464,12 +469,12 @@ public void deselectAll () {
  */
 void destroyItem (TableItem item) {
 	if (item.handle == 0) return;
+	int id = Tree.peek (item.handle + REC_ID);
 	int array = Tree.allocate (4);
 	Tree.poke (array, item.handle);
 	send (OS.CM_REMOVERECORD, array, OS.MPFROM2SHORT ((short) 1, (short) (OS.CMA_FREE | OS.CMA_INVALIDATE)));
 	OS.free (array);
-	int id = Tree.peek (item.handle + REC_ID);
-	if (0 <= id && id < items.length && items [id] == item) items [id] = null;
+	if (items.get (id) == item) items.release (id);
 	order.removeElement (item);
 	selectionKey = selectionKey ();
 }
@@ -1427,8 +1432,8 @@ void releaseWidget () {
 			column.releaseHandle ();
 		}
 	}
-	for (int i=0; i<items.length; i++) {
-		TableItem item = items [i];
+	for (int i=0; i<items.limit (); i++) {
+		TableItem item = (TableItem) items.get (i);
 		if (item != null && !item.isDisposed ()) {
 			item.releaseWidget ();
 			item.releaseHandle ();
@@ -1532,14 +1537,14 @@ public void removeAll () {
 	checkWidget ();
 	/* No records at all, and the container frees the ones it allocated */
 	send (OS.CM_REMOVERECORD, 0, OS.MPFROM2SHORT ((short) 0, (short) (OS.CMA_FREE | OS.CMA_INVALIDATE)));
-	for (int i=0; i<items.length; i++) {
-		TableItem item = items [i];
+	for (int i=0; i<items.limit (); i++) {
+		TableItem item = (TableItem) items.get (i);
 		if (item != null && !item.isDisposed ()) {
 			item.releaseWidget ();
 			item.releaseHandle ();
 		}
 	}
-	items = new TableItem [4];
+	items = new ItemSlots ();
 	order.removeAllElements ();
 	selectionKey = 0;
 }
@@ -2165,8 +2170,7 @@ MRESULT drawImageField (OWNERITEM struct, TableItem item) {
 TableItem itemOf (int hRecord) {
 	if (hRecord == 0 || hRecord == -1 || items == null) return null;
 	int id = Tree.peek (hRecord + REC_ID);
-	if (id < 0 || id >= items.length) return null;
-	TableItem item = items [id];
+	TableItem item = (TableItem) items.get (id);
 	return item != null && item.handle == hRecord ? item : null;
 }
 

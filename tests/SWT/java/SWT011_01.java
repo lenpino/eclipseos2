@@ -20,6 +20,7 @@ import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.internal.pm.OS;
+import org.eclipse.swt.internal.pm.RECTL;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
@@ -333,12 +334,11 @@ public class SWT011_01 extends SWTTestCase {
 		check(selection(tree).equals("2 ") && events[0] == before + 1, "a click on the item that the container still has selected selects it again: " + selection(tree));
 
 		/*
-		* The plus sign of the item 4 is left of its icon (measured: from 20 to 7 pixels left of it). The bounds
-		* are the text, as on Windows: the icon is the 22 pixels before it (16 and a gap).
+		* The plus sign is to the left of the text for this item without an image.
 		*/
 		Rectangle b4 = items[4].getBounds();
 		before = events[0];
-		mouse(tree, b4.x - 22 - 13, b4.y + b4.height / 2, 0);
+		mouse(tree, b4.x - 13, b4.y + b4.height / 2, 0);
 		settle(tree);
 		/* The container does not expand with these messages (it looks at the real mouse): that is seen by hand */
 		check(selection(tree).equals("2 ") && events[0] == before, "and does not select it: " + selection(tree) + ", events " + (events[0] - before));
@@ -480,6 +480,13 @@ public class SWT011_01 extends SWTTestCase {
 		OS.objcpy(address, new byte[] {(byte) value, (byte) (value >> 8), (byte) (value >> 16), (byte) (value >> 24)});
 	}
 
+	int recordId(int record) {
+		byte[] bytes = new byte[4];
+		OS.objcpy(bytes, record + 56); // SWT's ID follows RECORDCORE.
+		return (bytes[0] & 0xFF) | ((bytes[1] & 0xFF) << 8) |
+			((bytes[2] & 0xFF) << 16) | ((bytes[3] & 0xFF) << 24);
+	}
+
 	void checkDispose() {
 		saySubObjective("Dispose and removeAll");
 		Tree tree = new Tree(shell, SWT.BORDER);
@@ -495,10 +502,14 @@ public class SWT011_01 extends SWTTestCase {
 		TreeItem g = new TreeItem(c1, SWT.NONE);
 		g.setText("G");
 
+		int freedId = recordId(c2.handle);
 		c2.dispose();
 		check(c2.isDisposed() && r1.getItemCount() == 1, "disposing a child removes it from its parent");
+		TreeItem reused = new TreeItem(r1, SWT.NONE, 0);
+		check(recordId(reused.handle) == freedId && r1.getItems()[0] == reused &&
+			r1.getItems()[1] == c1, "a new child reuses the freed ID in the requested position");
 		r1.dispose();
-		check(r1.isDisposed() && c1.isDisposed() && g.isDisposed(), "disposing an item disposes its descendants");
+		check(r1.isDisposed() && c1.isDisposed() && g.isDisposed() && reused.isDisposed(), "disposing an item disposes its descendants");
 		check(tree.getItemCount() == 1 && tree.getItems()[0] == r2, "the other root stays");
 		r2.dispose();
 		check(tree.getItemCount() == 0, "no items left");
@@ -587,6 +598,68 @@ public class SWT011_01 extends SWTTestCase {
 		window.dispose();
 	}
 
+	void checkImageSpacing() {
+		saySubObjective("Tree rows reserve image space only when they have an image");
+		Shell window = new Shell(display, SWT.NO_TRIM);
+		window.setBounds(80, 80, 300, 200);
+		window.open();
+		window.forceActive();
+		Tree tree = new Tree(window, SWT.BORDER);
+		tree.setBounds(0, 0, 300, 200);
+		TreeItem root = new TreeItem(tree, SWT.NONE);
+		root.setText("Section");
+		TreeItem plain = new TreeItem(root, SWT.NONE);
+		TreeItem pictured = new TreeItem(root, SWT.NONE);
+		plain.setText("Same label");
+		pictured.setText(plain.getText());
+		Color red = new Color(display, 255, 0, 0);
+		plain.setForeground(red);
+		pictured.setForeground(red);
+		pictured.setImage(image);
+		root.setExpanded(true);
+		settle(tree);
+
+		Rectangle text = plain.getBounds(), withImage = pictured.getBounds();
+		check(withImage.x - text.x >= image.getBounds().width && withImage.width == text.width,
+			"a sibling with an image reserves its space: " + text + " and " + withImage);
+		Point start = new Point(text.x + 1, text.y + text.height / 2);
+		check(tree.getItem(start) == plain, "the moved label can be hit");
+		check(tree.getItem(new Point(text.x + text.width + 1, start.y)) == null,
+			"a click beyond the moved label misses the row");
+		check(redTextIn(tree, text, withImage.x), "the moved text paints in the former icon cell");
+		RECTL dirty = new RECTL();
+		dirty.xLeft = text.x;
+		dirty.xRight = withImage.x;
+		dirty.yBottom = tree.getSize().y - text.y - text.height;
+		dirty.yTop = tree.getSize().y - text.y;
+		OS.WinInvalidateRect(tree.handle, dirty, true);
+		settle(tree);
+		check(redTextIn(tree, text, withImage.x), "the moved text survives repainting only the former icon cell");
+		mouse(tree, start.x, start.y, 0);
+		settle(tree);
+		check(tree.getSelectionCount() == 1 && tree.getSelection()[0] == plain,
+			"a click on the moved label selects the item");
+		pictured.setImage(null);
+		settle(tree);
+		Rectangle moved = pictured.getBounds();
+		check(moved.x == text.x && redTextIn(tree, moved, withImage.x),
+			"removing the image brings the label left");
+		pictured.setImage(image);
+		settle(tree);
+		check(pictured.getBounds().x == withImage.x, "restoring the image restores the space");
+		window.dispose();
+		red.dispose();
+	}
+
+	boolean redTextIn(Tree tree, Rectangle text, int right) {
+		for (int x = text.x; x < right; x++) {
+			for (int y = text.y; y < text.y + text.height; y++) {
+				if (pel(tree, x, y) == 0xFF0000) return true;
+			}
+		}
+		return false;
+	}
+
 	/*
 	 * The colors of the items on the screen: the text with its foreground, on its background,
 	 * and a selected item with the colors of the highlight, as on Windows. The rest of what
@@ -628,7 +701,7 @@ public class SWT011_01 extends SWTTestCase {
 		check(colors(tree, items[5], hilite).equals("white hilite"), "a selected item has the colors of the highlight, not its own (" + counts + ")");
 		Rectangle b0 = items[0].getBounds();
 		int box = 0;
-		for (int x = b0.x - 22 - 20; x < b0.x - 22 - 7; x++) if (dark(pel(tree, x, b0.y + b0.height / 2))) box++;
+		for (int x = b0.x - 20; x < b0.x - 7; x++) if (dark(pel(tree, x, b0.y + b0.height / 2))) box++;
 		check(box >= 2, "the plus sign is still drawn: " + box + " dark pixels across it");
 		items[1].setForeground(null);
 		settle(tree);
@@ -853,6 +926,7 @@ public class SWT011_01 extends SWTTestCase {
 		checkEvents();
 		checkDispose();
 		checkImagesAndColors();
+		checkImageSpacing();
 		checkColorsOnScreen();
 		checkChecksOnScreen();
 		checkScrollingOnScreen();

@@ -18,8 +18,10 @@ import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.internal.pm.OS;
 import org.eclipse.swt.internal.pm.SWP;
-import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.layout.FillLayout;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Button;
@@ -29,12 +31,13 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Layout;
 import org.eclipse.swt.widgets.List;
 import org.eclipse.swt.widgets.Listener;
-import org.eclipse.swt.widgets.Layout;
 import org.eclipse.swt.widgets.ProgressBar;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.TabFolder;
+import org.eclipse.swt.widgets.TabItem;
 import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.Tree;
@@ -124,6 +127,126 @@ public class SWT039_01 extends SWTTestCase {
 		check(resizes == 0, name + ": the same size is no Resize (" + resizes + ")");
 	}
 
+	Composite createTabPage(TabFolder folder, String name, int height) {
+		TabItem item = new TabItem(folder, SWT.NONE);
+		item.setText(name);
+		Composite page = new Composite(folder, SWT.NONE);
+		page.setLayout(new GridLayout());
+		Label contents = new Label(page, SWT.NONE);
+		contents.setText(name);
+		GridData data = new GridData();
+		data.widthHint = 240;
+		data.heightHint = height;
+		contents.setLayoutData(data);
+		item.setControl(page);
+		return page;
+	}
+
+	boolean pageIsOnTop(Composite page) {
+		Control contents = page.getChildren()[0];
+		int[] point = {5, 5};
+		OS.WinMapWindowPoints(contents.handle, OS.HWND_DESKTOP, point, 1);
+		return OS.WinWindowFromPoint(OS.HWND_DESKTOP, point, true) == contents.handle;
+	}
+
+	void checkTabFolderSizing() {
+		Shell dialog = new Shell(shell, SWT.DIALOG_TRIM);
+		try {
+			dialog.setLayout(new FillLayout());
+			TabFolder tabs = new TabFolder(dialog, SWT.NONE);
+			Composite first = createTabPage(tabs, "File Search", 75);
+			dialog.pack();
+			dialog.open();
+			settle();
+			Point preferred = first.computeSize(SWT.DEFAULT, SWT.DEFAULT);
+			Rectangle pageArea = tabs.getClientArea();
+			check(pageArea.width >= preferred.x && pageArea.height >= preferred.y,
+				"Packing reserves the native tab trim and the full page: " + pageArea);
+			check(first.getBounds().equals(pageArea), "The selected page fits the notebook client area");
+			check(pageIsOnTop(first), "The initial page content is not covered by the native notebook");
+
+			// Like Eclipse Search, use a layout that reports page size, and create a larger page on demand.
+			tabs.setLayout(new Layout() {
+				protected Point computeSize(Composite parent, int wHint, int hHint, boolean changed) {
+					int width = 0, height = 0;
+					Control[] pages = parent.getChildren();
+					for (int i = 0; i < pages.length; i++) {
+						Point size = pages[i].computeSize(SWT.DEFAULT, SWT.DEFAULT, changed);
+						width = Math.max(width, size.x);
+						height = Math.max(height, size.y);
+					}
+					return new Point(wHint == SWT.DEFAULT ? width : wHint, hHint == SWT.DEFAULT ? height : hHint);
+				}
+				protected void layout(Composite parent, boolean changed) {
+					Control[] pages = parent.getChildren();
+					Rectangle area = parent.getClientArea();
+					for (int i = 0; i < pages.length; i++) pages[i].setBounds(area);
+				}
+			});
+			int initialHeight = dialog.getSize().y;
+			Composite second = createTabPage(tabs, "Java Search", 180);
+			tabs.setSelection(1);
+			dialog.setSize(dialog.computeSize(SWT.DEFAULT, SWT.DEFAULT, true));
+			settle();
+			preferred = second.computeSize(SWT.DEFAULT, SWT.DEFAULT);
+			pageArea = tabs.getClientArea();
+			check(dialog.getSize().y > initialHeight && pageArea.height >= preferred.y,
+				"The dialog grows to fit a taller page created later: " + pageArea);
+			check(second.getBounds().equals(pageArea), "The taller page uses the complete client area");
+			check(pageIsOnTop(second), "The taller page content stays in front after growing the dialog");
+
+			int firstPage = OS.WinSendMsg(tabs.handle, OS.BKM_QUERYPAGEID, 0,
+				OS.MPFROM2SHORT((short) OS.BKA_FIRST, (short) OS.BKA_MAJOR));
+			OS.WinSendMsg(tabs.handle, OS.BKM_TURNTOPAGE, firstPage, 0);
+			settle();
+			check(pageIsOnTop(first) && !second.getVisible(), "Native tab selection shows the first page again");
+		} finally {
+			dialog.dispose();
+		}
+	}
+
+	void checkTabComboPainting() {
+		Shell dialog = new Shell(shell, SWT.DIALOG_TRIM);
+		try {
+			dialog.setLayout(new FillLayout());
+			TabFolder tabs = new TabFolder(dialog, SWT.NONE);
+			TabItem tab = new TabItem(tabs, SWT.NONE);
+			tab.setText("File Search");
+			Composite page = new Composite(tabs, SWT.NONE);
+			tab.setControl(page);
+			Combo search = new Combo(page, SWT.DROP_DOWN);
+			Combo patterns = new Combo(page, SWT.DROP_DOWN | SWT.READ_ONLY);
+			for (int i = 0; i < 8; i++) {
+				search.add("Search " + i);
+				patterns.add("Pattern " + i);
+			}
+			search.setBounds(10, 10, 220, 24);
+			patterns.setBounds(10, 40, 220, 24);
+			Canvas scope = new Canvas(page, SWT.NONE);
+			scope.setBounds(10, 75, 220, 30);
+			Color red = display.getSystemColor(SWT.COLOR_RED);
+			scope.setBackground(red);
+			dialog.setBounds(60, 60, 320, 240);
+			dialog.open();
+			pump(dialog);
+			int expected = rgb(red.getRGB());
+			check(pel(scope, 10, 10) == expected, "Closed search combos leave the scope area painted");
+			Combo[] combos = {search, patterns};
+			for (int i = 0; i < combos.length; i++) {
+				Combo combo = combos[i];
+				OS.WinSendMsg(combo.handle, OS.CBM_SHOWLIST, 1, 0);
+				pump(dialog);
+				check(OS.WinSendMsg(combo.handle, OS.CBM_ISLISTSHOWING, 0, 0) != 0 &&
+					pel(scope, 10, 10) != expected, "The dropdown still opens over the scope area (" + i + ")");
+				OS.WinSendMsg(combo.handle, OS.CBM_SHOWLIST, 0, 0);
+				pump(dialog);
+				check(pel(scope, 10, 10) == expected, "Closing the dropdown reveals the scope area (" + i + ")");
+			}
+		} finally {
+			dialog.dispose();
+		}
+	}
+
 	void checkPreferencePageSizing() {
 		Shell dialog = new Shell(shell, SWT.DIALOG_TRIM);
 		try {
@@ -200,6 +323,8 @@ public class SWT039_01 extends SWTTestCase {
 			new Table(shell, SWT.BORDER),
 		};
 		for (int i = 0; i < controls.length; i++) checkControl(controls[i]);
+		checkTabFolderSizing();
+		checkTabComboPainting();
 		checkPreferencePageSizing();
 		/* The shell itself */
 		listen(shell);

@@ -88,6 +88,7 @@ public final class Image implements Drawable {
 	 * (Warning: This field is platform dependent)
 	 */
 	int transparentPixel = -1;
+    int cachedTransparentRGB = -1;
 	
 	/**
 	 * the GC which is drawing on the image
@@ -1037,46 +1038,12 @@ public Color getBackground() {
 	if (isDisposed()) SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
 	if (transparentPixel == -1) return null;
 
-	/* Compute the background color */
-    int transRGB = 0;
-    BITMAPINFOHEADER2 bm = new BITMAPINFOHEADER2();
+    BITMAPINFOHEADER2 bm = new BITMAPINFOHEADER2 ();
     OS.GpiQueryBitmapInfoHeader (handle, bm);
     int depth = bm.cBitCount * bm.cPlanes;
-    if (depth <= 8) {
-        /* Get the HPS for the device */
-        GCData hPSData = new GCData();
-        int hPS = device.internal_new_GC (hPSData);
+    if (depth > 8 && depth != 24 && depth != 32) return null;
 
-        int bmpPS = new_compatible_GC (null, hPSData.hdc, bm.cx, bm.cy);
-        /* Release the HPS for the device */	
-        device.internal_dispose_GC (hPS, hPSData);
-
-        int numColors = 1 << depth;
-        /* Create the BITMAPINFO2 */
-        final int bmi_cbFix = 4;
-        int[] bmi = new int[bmi_cbFix + numColors];
-        bmi[0] = bmi_cbFix * 4; // cbFix
-        bmi[3] = (bm.cBitCount << 16) | bm.cPlanes; // cPlanes, cBitCount
-        OS.GpiSetBitmap (bmpPS, handle);
-        OS.GpiQueryBitmapBits (bmpPS, 0, 0, null, bmi);
-        int offset = bmi_cbFix + transparentPixel;
-        transRGB = bmi [offset];
-        dispose_compatible_GC (bmpPS, null);
-    } else {
-        switch (depth) {
-            case 24:
-            case 32:
-                transRGB =
-                    ((transparentPixel & 0xFF0000) >> 16) |
-                    (transparentPixel & 0xFF00) |
-                    ((transparentPixel & 0xFF) << 16);
-                break;
-            default:
-                return null;
-        }
-    }
-
-	int color = transRGB;
+    int color = transparentRGB (bm, 0);
     if (device.hPalette != 0)
         color = OS.GpiQueryNearestPaletteIndex (device.hPalette, color);
     return Color.pm_new (device, color);
@@ -1751,24 +1718,51 @@ void init(Device device, ImageData i) {
  */
 public int internal_transparent_rgb () {
     if (transparentPixel == -1 || type != SWT.BITMAP) return -1;
+    if (cachedTransparentRGB != -1) return cachedTransparentRGB;
     BITMAPINFOHEADER2 bm = new BITMAPINFOHEADER2 ();
     OS.GpiQueryBitmapInfoHeader (handle, bm);
+    return transparentRGB (bm, 0);
+}
+
+int transparentRGB (BITMAPINFOHEADER2 bm, int compatDC) {
     int depth = bm.cBitCount * bm.cPlanes;
     if (depth > 8) {
         int pixel = transparentPixel;
         return ((pixel & 0xFF) << 16) | (pixel & 0xFF00) | ((pixel & 0xFF0000) >> 16);
     }
-    GCData hPSData = new GCData ();
-    int hPS = device.internal_new_GC (hPSData);
-    int bmpPS = new_compatible_GC (null, hPSData.hdc, bm.cx, bm.cy);
-    device.internal_dispose_GC (hPS, hPSData);
+    if (cachedTransparentRGB != -1) return cachedTransparentRGB;
+
     int[] bmi = new int [4 + (1 << depth)];
     bmi [0] = 16;
     bmi [3] = (bm.cBitCount << 16) | bm.cPlanes;
-    OS.GpiSetBitmap (bmpPS, handle);
-    OS.GpiQueryBitmapBits (bmpPS, 0, 0, null, bmi);
-    dispose_compatible_GC (bmpPS, null);
-    return bmi [4 + transparentPixel] & 0xFFFFFF;
+
+    int scans;
+    if (compatDC == 0 && memGC != null) {
+        scans = OS.GpiQueryBitmapBits (memGC.handle, 0, 0, null, bmi);
+    } else {
+        int bmpPS;
+        if (compatDC == 0) {
+            GCData hPSData = new GCData ();
+            int hPS = device.internal_new_GC (hPSData);
+            try {
+                bmpPS = new_compatible_GC (null, hPSData.hdc, bm.cx, bm.cy);
+            } finally {
+                device.internal_dispose_GC (hPS, hPSData);
+            }
+        } else {
+            bmpPS = new_compatible_GC (null, compatDC, bm.cx, bm.cy);
+        }
+        try {
+            OS.GpiSetBitmap (bmpPS, handle);
+            scans = OS.GpiQueryBitmapBits (bmpPS, 0, 0, null, bmi);
+        } finally {
+            dispose_compatible_GC (bmpPS, null);
+        }
+    }
+    int rgb = bmi [4 + transparentPixel] & 0xFFFFFF;
+    // Keep the native palette result only while the bitmap cannot be modified by a GC.
+    if (scans >= 0 && memGC == null) cachedTransparentRGB = rgb;
+    return rgb;
 }
 
 /**
@@ -2036,6 +2030,7 @@ public void setBackground(Color color) {
         transparentPixel = newTransPixel;
     }
 
+    cachedTransparentRGB = -1;
     OS.GpiSetBitmapBits (bmpPS, 0, bm.cy, data, bmi);
     dispose_compatible_GC (bmpPS, null);
 }
