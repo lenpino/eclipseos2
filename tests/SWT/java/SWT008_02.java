@@ -75,8 +75,7 @@ public class SWT008_02 extends SWTTestCase {
 			public void widgetSelected(SelectionEvent event) {
 				FontDialog dlg = new FontDialog(shell);
                                 FontData ret = null;
-				FontData defaultFont = ((Font)(Display.getDefault().getSystemFont())).getFontData()[0];
-				dlg.setFontData(defaultFont);
+				dlg.setFontData(newFont);
 				ret = dlg.open();
 				if (ret == null){
                                     return;

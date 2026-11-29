@@ -107,62 +107,43 @@ public FontData getFontData() {
  * </ul>
  */
 public FontData open () {
-	 /* Get the owner HWND for the dialog */
-	int hwndOwner = 0;
-	if (parent != null) 
-            hwndOwner = parent.handle;
-	 //Setup fontname buffer
-	 FONTDLG fontDlg = new FONTDLG();
-         int hps = OS.WinGetPS (hwndOwner);
-         fontDlg.hpsScreen = hps; 
-	 //Set cbsize (mandatory)
-	 fontDlg.cbSize = FONTDLG.sizeof;
-	 //Init from FATTRS
-	 fontDlg.fl = OS.FNTS_CENTER;
-	 //Size fontname buffer
-	 fontDlg.usFamilyBufLen = OS.FACESIZE;
-	 
-	 //Fontname buffer
-         byte[] szCurrentFont = new byte[OS.FACESIZE];
-	 
-	 if (fontData != null) {
-		 fontDlg.fl |= OS.FNTS_INITFROMFATTRS;
-		 byte[] buffer = fontData.getName().getBytes();
-		 for(int i=0;i<buffer.length&&i<szCurrentFont.length;i++)
-		     szCurrentFont[i] = buffer[i];
-		 fontDlg.fAttrs = fontData.getFAttrs();
-	 } else {
-		 szCurrentFont[0] = ' ';
-	 }
-	 fontDlg.pszFamilyname = new PSZ(szCurrentFont);
-	 //Foreground color
-	 fontDlg.clrFore = OS.CLR_BLACK;
-	 //Background color
-	 fontDlg.clrBack = OS.CLR_WHITE;
-         //Text for the window title
-         fontDlg.pszTitle = new PSZ("Fonts");
-         //Text shown in the preview area
-         fontDlg.pszPreview = new PSZ("Eclipse/2");
-	 int rc = OS.WinFontDlg(OS.HWND_DESKTOP, hwndOwner, fontDlg);
-	 if(fontDlg.lReturn == OS.DID_OK){
-                fontDlg.fAttrs.height = fontDlg.fxPointSize;
-                fontDlg.fAttrs.fm_szFamilyname = fontDlg.pszFamilyname.toString();
-                fontDlg.fAttrs.fm_usWeightClass = fontDlg.usWeight;
-                fontDlg.fAttrs.fm_fsSelection = (short)fontDlg.flType;
+	int hwndOwner = parent != null ? parent.handle : 0;
+	int hps = OS.WinGetScreenPS(OS.HWND_DESKTOP);
+	if (hps == 0) return null;
+	try {
+		FONTDLG fontDlg = new FONTDLG();
+		fontDlg.cbSize = FONTDLG.sizeof;
+		fontDlg.hpsScreen = hps;
+		fontDlg.fl = OS.FNTS_CENTER;
+		byte[] family = new byte[OS.FACESIZE];
+		fontDlg.usFamilyBufLen = (short) family.length;
+		fontDlg.fxPointSize = fontData != null ? fontData.getHeight() : 0;
+		if (fontDlg.fxPointSize <= 0 || fontDlg.fxPointSize > Short.MAX_VALUE) {
+			fontDlg.fxPointSize = Display.getCurrent().getSystemFont().getFontData()[0].getHeight();
+		}
+		if (fontData != null) {
+			fontDlg.fl |= OS.FNTS_INITFROMFATTRS;
+			byte[] name = fontData.getName().getBytes();
+			System.arraycopy(name, 0, family, 0, Math.min(name.length, family.length - 1));
+			fontDlg.fAttrs = fontData.getFAttrs();
+		}
+		fontDlg.pszFamilyname = new PSZ(family);
+		fontDlg.clrFore = OS.CLR_BLACK;
+		fontDlg.clrBack = OS.CLR_WHITE;
+		fontDlg.pszTitle = new PSZ("Fonts");
+		fontDlg.pszPreview = new PSZ("Eclipse/2");
+		OS.WinFontDlg(OS.HWND_DESKTOP, hwndOwner, fontDlg);
+		if (fontDlg.lReturn != OS.DID_OK) return null;
+
+		fontDlg.fAttrs.height = fontDlg.fxPointSize;
+		fontDlg.fAttrs.fm_szFamilyname = fontDlg.pszFamilyname.toString();
+		fontDlg.fAttrs.fm_usWeightClass = fontDlg.usWeight;
+		fontDlg.fAttrs.fm_fsSelection = (short) (fontDlg.fAttrs.fsSelection | fontDlg.flStyle);
 		fontData = FontData.pm_new(fontDlg.fAttrs);
-                return fontData;
-	 }
- 
-	// /*
-	// * This code is intentionally commented.  On some
-	// * platforms, the owner window is repainted right
-	// * away when a dialog window exits.  This behavior
-	// * is currently unspecified.
-	// */
- //	if (hwndOwner != 0) OS.UpdateWindow (hwndOwner);
-	//
-         OS.WinReleasePS (hps);
-	return null;
+		return fontData;
+	} finally {
+		OS.WinReleasePS(hps);
+	}
 }
 
 /**

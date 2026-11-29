@@ -1009,7 +1009,7 @@ PFONTDLG getFONTDLGFields(JNIEnv *env, jobject lpObject, PFONTDLG lpStruct, PFON
         if(pszF)
             lpStruct->pszFamilyname = getPSZBytes(env, pszF);
     }
-    lpStruct->fxPointSize = (*env)->GetIntField(env, lpObject, lpCache->fxPointSize);
+    lpStruct->fxPointSize = MAKEFIXED((*env)->GetIntField(env, lpObject, lpCache->fxPointSize), 0);
     lpStruct->fl = (*env)->GetIntField(env, lpObject, lpCache->fl);
     lpStruct->flFlags = (*env)->GetIntField(env, lpObject, lpCache->flFlags);
     lpStruct->flType = (*env)->GetIntField(env, lpObject, lpCache->flType);
@@ -1039,7 +1039,8 @@ PFONTDLG getFONTDLGFields(JNIEnv *env, jobject lpObject, PFONTDLG lpStruct, PFON
     lpStruct->y = (*env)->GetShortField(env, lpObject, lpCache->y);
     lpStruct->usDlgId = (*env)->GetShortField(env, lpObject, lpCache->usDlgId);
     lpStruct->usFamilyBufLen = (*env)->GetShortField(env, lpObject, lpCache->usFamilyBufLen);
-    lpStruct->usReserved = (*env)->GetIntField(env, lpObject, lpCache->usReserved);
+    lpStruct->sNominalPointSize = (*env)->GetShortField(env, lpObject, lpCache->sNominalPointSize);
+    lpStruct->usReserved = (*env)->GetShortField(env, lpObject, lpCache->usReserved);
     return lpStruct;
 }
 
@@ -1061,27 +1062,15 @@ void setFONTDLGFields(JNIEnv *env, jobject lpObject, PFONTDLG lpStruct, PFONTDLG
     }
 
     {
-        jobject psz = (*env)->GetObjectField(env, lpObject, lpCache->pszPtSizeList);
-        jbyteArray pszPtSizeList = getPSZArray(env,psz);
-        if (pszPtSizeList){
-            jbyte *c_pszPtSizeList = (*env)->GetByteArrayElements(env, pszPtSizeList, NULL);
-            if(c_pszPtSizeList){
-                (*env)->ReleaseByteArrayElements(env, pszPtSizeList, c_pszPtSizeList, 0);
-            }
-        }
+        jobject pszSizeList = (*env)->GetObjectField(env, lpObject, lpCache->pszPtSizeList);
+        if (pszSizeList)
+            releasePSZBytes(env, pszSizeList, lpStruct->pszPtSizeList);
     }
-
     (*env)->SetIntField(env, lpObject, lpCache->pfnDlgProc, (ULONG)lpStruct->pfnDlgProc);
-
     {
-        jobject psz = (*env)->GetObjectField(env, lpObject, lpCache->pszFamilyname);
-        jbyteArray pszFamilyname = getPSZArray(env,psz);
-       if (pszFamilyname) {
-	    jbyte *c_pszFamilyname = (*env)->GetByteArrayElements(env, pszFamilyname, NULL);
-            if (c_pszFamilyname)
-		    memcpy(c_pszFamilyname, lpStruct->pszFamilyname, FACESIZE);		
-            (*env)->ReleaseByteArrayElements(env, pszFamilyname, c_pszFamilyname, 0);
-       }
+        jobject pszFamilyname = (*env)->GetObjectField(env, lpObject, lpCache->pszFamilyname);
+        if (pszFamilyname)
+            releasePSZBytes(env, pszFamilyname, lpStruct->pszFamilyname);
     }
 
     (*env)->SetIntField(env, lpObject, lpCache->fxPointSize, (FIXEDINT(lpStruct->fxPointSize)));

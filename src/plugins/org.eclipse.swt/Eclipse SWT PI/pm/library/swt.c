@@ -1603,7 +1603,7 @@ JNIEXPORT jint JNICALL Java_org_eclipse_swt_internal_pm_OS_WinFontDlg
         (JNIEnv *env, jclass that, jint hwndParent, jint hwndOwner, jobject pfntdlg)
 {
     DECL_GLOB(pGlob)
-    FONTDLG c_pfntdlg, *c_ppfntdlg = NULL;
+    FONTDLG c_pfntdlg = {0}, *c_ppfntdlg = NULL;
     jint rc;
 
     DEBUG_CALL("WinFontDlg\n")

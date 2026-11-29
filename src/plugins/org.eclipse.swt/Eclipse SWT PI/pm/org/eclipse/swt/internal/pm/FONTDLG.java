@@ -12,10 +12,10 @@ package org.eclipse.swt.internal.pm;
 	 public int hpsPrinter;
 	 public PSZ pszTitle = new PSZ();
 	 public PSZ pszPreview = new PSZ();
-	 public PSZ pszPtSizeList = new PSZ();
+	 public PSZ pszPtSizeList;
 	 public int pfnDlgProc;
 	 public PSZ pszFamilyname = new PSZ();
-	 public int fxPointSize;
+	 public int fxPointSize; // Whole points. JNI converts to and from FIXED.
 	 public int fl;
 	 public int flFlags;
 	 public int flType;

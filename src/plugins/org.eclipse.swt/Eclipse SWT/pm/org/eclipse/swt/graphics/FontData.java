@@ -442,19 +442,14 @@ public static FontData pm_new(FATTRS handle) {
  * @private
  */
 public FATTRS getFAttrs() {
-		 FATTRS fAttrs = new FATTRS();
-		 fAttrs.szFacename = (new PSZ(this.szFacename)).getBytes();
-		 fAttrs.height = this.height;
-		 fAttrs.fm_usWeightClass = (short)((this.style & SWT.BOLD) != 0 ?7:5);
-		 fAttrs.fm_fsSelection = (short)((this.style & SWT.ITALIC) != 0 ? OS.FM_SEL_ITALIC:0);
-		 //@@TODO (lpino): remove    
-		 // if((fontData.getStyle() & SWT.ITALIC) != 0)
-			 // fAttrs.fm_fsSelection |= OS.FM_SEL_ITALIC;
-		 // if((fontData.getStyle() & SWT.BOLD) != 0)
-			 // fAttrs.fm_fsSelection |= OS.FM_SEL_BOLD;
-		 fAttrs.fsSelection = this.fsSelection;
-                 fAttrs.usRecordLength = FATTRS.sizeof;
-		 return fAttrs;
+	FATTRS fAttrs = new FATTRS();
+	byte[] face = szFacename.getBytes();
+	System.arraycopy(face, 0, fAttrs.szFacename, 0, Math.min(face.length, fAttrs.szFacename.length - 1));
+	fAttrs.fsSelection = fsSelection;
+	if ((style & SWT.ITALIC) != 0) fAttrs.fsSelection |= OS.FM_SEL_ITALIC;
+	if ((style & SWT.BOLD) != 0) fAttrs.fsSelection |= OS.FM_SEL_BOLD;
+	fAttrs.usRecordLength = FATTRS.sizeof;
+	return fAttrs;
 }
 }
 

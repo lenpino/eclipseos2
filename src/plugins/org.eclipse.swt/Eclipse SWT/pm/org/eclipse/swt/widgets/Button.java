@@ -1122,28 +1122,29 @@ MRESULT wmDrawChild (int mp1, int mp2) {
         }        
     
         if ((style & SWT.ARROW) != 0) {
-            pnt [0] = swp.cx / 2; pnt [1] = swp.cy / 2;
+            int x = (swp.cx - 1) / 2;
+            int y = swp.cy / 2;
             if (hilited && !flat) {
-                pnt [0] ++;
-                pnt [1] --;
+                x++;
+                y--;
             }
-            int half = swp.cx < swp.cy ? swp.cx : swp.cy;
-            half -= (bw * 2) + 8;
-            half /= 2;
-            half -= 1; // -- inclusive
-            if (half < 0) half = 0;
-            int dx = 0, dy = 0;
-            if ((style & (SWT.UP | SWT.DOWN)) != 0) {
-                if ((style & SWT.UP) != 0) pnt [1] += half / 2;
-                else pnt [1] -= half / 2 + 1;
-                dx = (swp.cx % 2 == 0) ? 1 : 0;
+            int half = Math.max (0, (Math.min (swp.cx, swp.cy) - bw * 2 - 8) / 2);
+            int[] pnts;
+            // GPI coordinates increase upwards. The tip is the first vertex.
+            if ((style & SWT.DOWN) != 0) {
+                int tip = y - (half + 1) / 2;
+                pnts = new int[] {x, tip, x - half, tip + half, x + half, tip + half};
+            } else if ((style & SWT.UP) != 0) {
+                int tip = y + half / 2;
+                pnts = new int[] {x, tip, x - half, tip - half, x + half, tip - half};
+            } else if ((style & SWT.LEFT) != 0) {
+                int tip = x - (half + 1) / 2;
+                pnts = new int[] {tip, y, tip + half, y - half, tip + half, y + half};
             } else {
-                if ((style & SWT.LEFT) != 0) pnt [0] += half / 2;
-                else pnt [0] -= half / 2 + 1;
-                dy = (swp.cy % 2 == 0) ? 1 : 0;
+                int tip = x + half / 2;
+                pnts = new int[] {tip, y, tip - half, y - half, tip - half, y + half};
             }
-            int pnts[] = new int [6];
-    
+
             if (enabled) {
                 OS.GpiSetBackColor (hps,
                     hilited && flat ? OS.SYSCLR_BUTTONDARK : OS.SYSCLR_MENUTEXT); 
@@ -1154,35 +1155,10 @@ MRESULT wmDrawChild (int mp1, int mp2) {
             }
     
             OS.GpiBeginArea (hps, 0);
+            pnt [0] = pnts [0];
+            pnt [1] = pnts [1];
             OS.GpiMove (hps, pnt);
-            if ((style & (SWT.RIGHT | SWT.DOWN)) != 0) {
-                // SE
-                pnts [0] = pnt [0]; pnts [1] = pnt [1];
-                pnts [2] = pnt [0]; pnts [3] = pnt [1] + half;
-                pnts [4] = pnt [0] + half; pnts [5] = pnt [1]; 
-                OS.GpiPolyLine (hps, pnts.length / 2, pnts);
-            }
-            if ((style & (SWT.DOWN | SWT.LEFT)) != 0) {
-                // SW
-                pnts [0] = pnt [0] - dx; pnts [1] = pnt [1];
-                pnts [2] = pnt [0] - dx; pnts [3] = pnt [1] + half;
-                pnts [4] = pnt [0] - dx - half; pnts [5] = pnt [1]; 
-                OS.GpiPolyLine (hps, pnts.length / 2, pnts);
-            }
-            if ((style & (SWT.LEFT | SWT.UP)) != 0) {
-                // NW
-                pnts [0] = pnt [0] - dx; pnts [1] = pnt [1] - dy;
-                pnts [2] = pnt [0] - dx; pnts [3] = pnt [1] - dy - half;
-                pnts [4] = pnt [0] - dx - half; pnts [5] =  pnt [1] - dy; 
-                OS.GpiPolyLine (hps, pnts.length / 2, pnts);
-            }
-            if ((style & (SWT.UP | SWT.RIGHT)) != 0) {
-                // NE
-                pnts [0] = pnt [0]; pnts [1] = pnt [1] - dy;
-                pnts [2] = pnt [0]; pnts [3] = pnt [1] - dy - half;
-                pnts [4] = pnt [0] + half; pnts [5] = pnt [1] - dy; 
-                OS.GpiPolyLine (hps, pnts.length / 2, pnts);
-            }
+            OS.GpiPolyLine (hps, pnts.length / 2, pnts);
             OS.GpiEndArea (hps);
         } else if ((style & SWT.TOGGLE) != 0 && image == null) {
             FONTMETRICS fm = new FONTMETRICS();
