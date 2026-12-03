@@ -47,6 +47,28 @@ href="eclipseos2-xxe.css"
       them: a test has to post a message (<code>WM_NULL</code>) first.</li>
     </ul>
 
+    <h2>Eclipse startup performance</h2>
+
+    <p>A diagnostic run on the OS/2 VM with an initialized test workspace
+    reported 853 ms through workbench initialization, 41 ms to read the
+    plug-in registry cache, and 8 ms to discover features and plug-ins.
+    These are guest-clock measurements from one run using Java directly.
+    The workbench marker precedes the event loop and omits the native
+    launcher.</p>
+
+    <ul>
+      <li>Measure from <kbd>eclipse.exe</kbd> to the first accepted editor
+      input on both the VM and physical ArcaOS. Compare the normal launch,
+      <kbd>-nosplash</kbd>, and an explicit <kbd>-vm</kbd> separately.</li>
+      <li>Time workspace opening and restoration of visible views and editors.
+      If layout and repaint recur for the same container during restoration,
+      batch them before the window becomes interactive. Editors saved in the
+      current workspace format already load lazily when hidden.</li>
+      <li>Measure the synchronous full workspace refresh separately if the
+      startup preference is enabled. Keep registry caching enabled. Manifest
+      discovery is a lower priority given the first timing.</li>
+    </ul>
+
     <h2>Defects found and fixed</h2>
 
     <table>
