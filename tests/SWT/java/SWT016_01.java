@@ -156,6 +156,21 @@ public class SWT016_01 extends SWTTestCase {
 		check(s.startsWith("Down a 5,0") && s.indexOf("Up a 5,0") > 0, "the top row is y 0 also for the buttons (it was 1): " + s);
 	}
 
+	void checkCapture() {
+		saySubObjective("Mouse capture");
+		send(a, OS.WM_BUTTON1DOWN, 5, 5, 0);
+		int capture = OS.WinQueryCapture(OS.HWND_DESKTOP);
+		send(a, OS.WM_BUTTON1UP, 8, 5, 0);
+		check(capture == a.handle, "the canvas keeps capture after PM forwards the press");
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) == 0, "releasing the button releases capture");
+		taken();
+		// A native tracking loop can take the release out of SWT's queue.
+		send(a, OS.WM_BUTTON1DOWN, 5, 5, 0);
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) == a.handle, "the press takes capture");
+		taken();
+		check(OS.WinQueryCapture(OS.HWND_DESKTOP) == 0, "the event loop clears a click capture when all buttons are up");
+	}
+
 	void checkEnterExit() {
 		saySubObjective("MouseEnter and MouseExit between controls");
 		/* The window is shown and the pointer goes where the messages say (see moveTo) */
@@ -293,6 +308,7 @@ public class SWT016_01 extends SWTTestCase {
 		checkMove();
 		checkDown();
 		checkEnterExit();
+		checkCapture();
 		checkLeave();
 		checkHandles();
 		checkCursor();

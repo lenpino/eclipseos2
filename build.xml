@@ -83,6 +83,34 @@
         <ant antfile="build.xml" target="build.jars" dir="src/plugins/org.eclipse.platform" />
     </target>
 
+    <!-- Rebuild the OS/2 debugger class over the Eclipse 2.0.1 SDK jar. -->
+    <target name="launching.jar" depends="init,build.prp">
+        <property name="eclipsedir.bin" value="${eclipsedir.orig}/../../eclipse" />
+        <property name="launching.plugin" value="org.eclipse.jdt.launching_2.0.1" />
+        <property name="launching.original.jar" value="${eclipsedir.bin}/plugins/${launching.plugin}/launching.jar" />
+        <property name="launching.output" value="${dev.classes}/plugins/${launching.plugin}" />
+        <property name="launching.classes" value="${launching.output}/classes" />
+        <delete dir="${launching.classes}" />
+        <mkdir dir="${launching.classes}" />
+        <javac srcdir="${basedir}/src/plugins/org.eclipse.jdt.launching/launching"
+               destdir="${launching.classes}" bootclasspath="${bootclasspath}"
+               includeantruntime="false" debug="true">
+            <classpath>
+                <pathelement location="${launching.original.jar}" />
+                <fileset dir="${eclipsedir.bin}/plugins">
+                    <include name="org.eclipse.core.boot_*/boot.jar" />
+                    <include name="org.eclipse.core.runtime_*/runtime.jar" />
+                    <include name="org.eclipse.core.resources_*/resources.jar" />
+                    <include name="org.eclipse.debug.core_*/dtcore.jar" />
+                    <include name="org.eclipse.jdt.debug_*/jdi.jar" />
+                    <include name="org.eclipse.jdt.debug_*/jdimodel.jar" />
+                </fileset>
+            </classpath>
+        </javac>
+        <copy file="${launching.original.jar}" tofile="${launching.output}/launching.jar" overwrite="true" />
+        <zip destfile="${launching.output}/launching.jar" basedir="${launching.classes}" update="true" />
+    </target>
+
     <!-- common point to run SWT testcase -->
     <target name="swt.test" depends="build.prp">
         <ant antfile="build.xml" target="run" dir="tests/SWT" />

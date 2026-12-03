@@ -2030,6 +2030,8 @@ public void setBounds (Rectangle rect) {
 
 public void setCapture (boolean capture) {
 	checkWidget ();
+	Display display = getDisplay ();
+	if (display.mouseCapture == this) display.mouseCapture = null;
 	if (capture) {
 		OS.WinSetCapture (OS.HWND_DESKTOP, handle);
 	 } else {
@@ -3421,9 +3423,7 @@ MRESULT WM_BUTTON1DBLCLK (int mp1, int mp2) {
       */
       sendMouseEvent (SWT.MouseDown, 1, OS.WM_BUTTON1DOWN, mp1, mp2);
       sendMouseEvent (SWT.MouseDoubleClick, 1, OS.WM_BUTTON1DBLCLK, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON1DBLCLK, mp1, mp2);
-      if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle) OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON1DBLCLK, mp1, mp2);
 }
 
 MRESULT WM_BUTTON2DBLCLK (int mp1, int mp2) {
@@ -3442,9 +3442,7 @@ MRESULT WM_BUTTON2DBLCLK (int mp1, int mp2) {
       */
       sendMouseEvent (SWT.MouseDown, 3, OS.WM_BUTTON2DOWN, mp1, mp2);
       sendMouseEvent (SWT.MouseDoubleClick, 3, OS.WM_BUTTON2DBLCLK, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON2DBLCLK, mp1, mp2);
-      if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle) OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON2DBLCLK, mp1, mp2);
 }
 
 MRESULT WM_BUTTON3DBLCLK (int mp1, int mp2) {
@@ -3463,89 +3461,41 @@ MRESULT WM_BUTTON3DBLCLK (int mp1, int mp2) {
       */
       sendMouseEvent (SWT.MouseDown, 2, OS.WM_BUTTON3DOWN, mp1, mp2);
       sendMouseEvent (SWT.MouseDoubleClick, 2, OS.WM_BUTTON3DBLCLK, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON3DBLCLK, mp1, mp2);
-      if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle) OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON3DBLCLK, mp1, mp2);
 }
 
 MRESULT WM_BUTTON1DOWN (int mp1, int mp2) {
-      boolean dragging = false, mouseDown = true;
-//      if (hooks (SWT.DragDetect)) {
-//              POINT pt = new POINT ();
-//              pt.x = (short) (lParam & 0xFFFF);
-//              pt.y = (short) (lParam >> 16);
-//              if (!OS.IsWinCE) {
-//                      /*
-//                      * Feature in Windows.  It's possible that the drag
-//                      * operation will not be started while the mouse is
-//                      * down, meaning that the mouse should be captured.
-//                      * This can happen when the user types the ESC key
-//                      * to cancel the drag.  The fix is to query the state
-//                      * of the mouse and capture the mouse accordingly.
-//                      */
-//                      dragging = OS.DragDetect (handle, pt);
-//                      mouseDown = OS.GetKeyState (OS.VK_LBUTTON) < 0;
-//              }
-//      }
       sendMouseEvent (SWT.MouseDown, 1, OS.WM_BUTTON1DOWN, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON1DOWN, mp1, mp2);
-//      int result = 0;
-      if (mouseDown) {
-//          int hwnd = OS.WinQueryCapture (OS.HWND_DESKTOP);
-//          int hwnd2 = OS.WinQueryWindow(handle, OS.QW_PARENT);
-//          int hwnd3 = OS.WinQueryActiveWindow(OS.HWND_DESKTOP);
-//          System.out.println("Control::WM_BUTTON1DOWN -> Window = " + Integer.toHexString(handle) + " Window Activa = " + Integer.toHexString(hwnd) + " Padre = " + Integer.toHexString(hwnd2));
-              if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle)
-                  OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-//              if(OS.WinQueryWindow(handle, OS.QW_PARENT) == OS.WinQueryActiveWindow(OS.HWND_DESKTOP)){
-//                  System.out.println("Control::WM_BUTTON1DOWN");
-//              }
-//              OS.WinSetActiveWindow (OS.HWND_DESKTOP, handle);
-      }
-//      if (dragging) {
-//              postEvent (SWT.DragDetect);
-//      } else {
-//              if (hooks (SWT.DragDetect)) {
-//                      /*
-//                      * Feature in Windows.  DragDetect() captures the mouse
-//                      * and tracks its movement until the user releases the
-//                      * left mouse button, presses the ESC key, or moves the
-//                      * mouse outside the drag rectangle.  If the user moves
-//                      * the mouse outside of the drag rectangle, DragDetect
-//                      * returns true and a drag and drop operation can be
-//                      * started.  When the left mouse button is released or
-//                      * the ESC key is pressed, these events are consumed by
-//                      * DragDetect() so that application code that matches
-//                      * mouse down/up pairs or looks for the ESC key will not
-//                      * function properly.  The fix is to send these events
-//                      * when the drag has not started.
-//                      *
-//                      * NOTE: For now, don't send a fake WM_KEYDOWN/WM_KEYUP
-//                      * events for the ESC key.  This would require computing
-//                      * wParam (the key) and lParam (the repeat count, scan code,
-//                      * extended-key flag, context code, previous key-state flag,
-//                      * and transition-state flag) which is non-trivial.
-//                      */
-//                      if (OS.GetKeyState (OS.VK_ESCAPE) >= 0) {
-//                              OS.SendMessage (handle, OS.WM_LBUTTONUP, wParam, lParam);
-//                      }
-//              }
-//      }
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON1DOWN, mp1, mp2);
+}
+
+private MRESULT callMouseDownWindowProc (int msg, int mp1, int mp2) {
+    /*
+    * PM's default procedure forwards canvas button presses to the parent.
+    * Capture first so that the forwarded press cannot give the parent the
+    * subsequent drag and release. Native controls process the press first.
+    */
+    if ((state & CANVAS) != 0) captureMouseForClick ();
+    int result = callWindowProc (msg, mp1, mp2);
+    if (!isDisposed ()) captureMouseForClick ();
+    return new MRESULT (result);
+}
+
+private void captureMouseForClick () {
+    if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle &&
+        OS.WinSetCapture (OS.HWND_DESKTOP, handle)) {
+        getDisplay ().mouseCapture = this;
+    }
 }
 
 MRESULT WM_BUTTON2DOWN (int mp1, int mp2) {
       sendMouseEvent (SWT.MouseDown, 3, OS.WM_BUTTON2DOWN, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON2DOWN, mp1, mp2);
-      if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle) OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON2DOWN, mp1, mp2);
 }
 
 MRESULT WM_BUTTON3DOWN (int mp1, int mp2) {
       sendMouseEvent (SWT.MouseDown, 2, OS.WM_BUTTON3DOWN, mp1, mp2);
-      int result = callWindowProc (OS.WM_BUTTON3DOWN, mp1, mp2);
-      if (OS.WinQueryCapture (OS.HWND_DESKTOP) != handle) OS.WinSetCapture (OS.HWND_DESKTOP, handle);
-      return new MRESULT (result);
+      return callMouseDownWindowProc (OS.WM_BUTTON3DOWN, mp1, mp2);
 }
 
 MRESULT WM_BUTTON1UP (int mp1, int mp2) {

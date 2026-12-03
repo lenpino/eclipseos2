@@ -592,10 +592,7 @@ public void setDisabledImage (Image image) {
  * Sets the receiver's hot image to the argument, which may be
  * null indicating that no hot image should be displayed.
  * <p>
- * The hot image is displayed when the mouse enters the receiver.
- * </p>
- * <p>
- * OS/2 note: the image is only kept, it is never displayed.
+ * On OS/2 the alternate image is displayed while the item is pressed or checked.
  * </p>
  *
  * @param image the hot image to display on the receiver (may be null)
@@ -613,6 +610,7 @@ public void setHotImage (Image image) {
 	if ((style & SWT.SEPARATOR) != 0) return;
 	if (image != null && image.isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
 	hotImage = image;
+	updateButton ();
 }
 
 /**
@@ -735,6 +733,7 @@ void updateButton () {
 	if (button == null) return;
 	Image image = getImage ();
 	if (!enabled && disabledImage != null) image = disabledImage;
+	button.selectionImage = hotImage;
 	button.disabledImageShown = !enabled && disabledImage != null;
 	if (image != null) {
 		button.setImage (image);

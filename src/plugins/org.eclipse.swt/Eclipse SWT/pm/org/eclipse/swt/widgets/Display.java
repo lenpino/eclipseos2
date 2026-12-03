@@ -143,7 +143,7 @@ public class Display extends Device {
     * the last WM_MOUSEMOVE and a timer looks whether the pointer left it
     * or rests on it (see mouseMoved() and checkMouse()).
     */
-    Control mouseControl;
+    Control mouseControl, mouseCapture;
     Control contextClickControl;
     int contextClickX, contextClickY;
     long mouseTime;
@@ -1474,6 +1474,7 @@ public boolean readAndDispatch () {
                 if (Watchdog.ON) Watchdog.pop ();
             }
         }
+        if (mouseCapture != null) checkMouseCapture ();
         runDeferredEvents ();
         return true;
     }
@@ -2075,6 +2076,23 @@ void mouseMoved (Control control, int x, int y, boolean moved) {
         mouseHovered = false;
     }
     startMouseCheck (control);
+}
+
+/*
+ * PM or a native control can consume the release during modal mouse
+ * tracking. Drop a capture taken by SWT for a click once all buttons are up.
+ */
+void checkMouseCapture () {
+    Control control = mouseCapture;
+    if (control.isDisposed () || OS.WinQueryCapture (OS.HWND_DESKTOP) != control.handle) {
+        mouseCapture = null;
+        return;
+    }
+    if ((OS.WinGetKeyState (OS.HWND_DESKTOP, OS.VK_BUTTON1) & 0x8000) != 0 ||
+        (OS.WinGetKeyState (OS.HWND_DESKTOP, OS.VK_BUTTON2) & 0x8000) != 0 ||
+        (OS.WinGetKeyState (OS.HWND_DESKTOP, OS.VK_BUTTON3) & 0x8000) != 0) return;
+    mouseCapture = null;
+    OS.WinSetCapture (OS.HWND_DESKTOP, OS.NULLHANDLE);
 }
 
 /* The timer runs while the control needs it: Exit, Hover or a tool tip */

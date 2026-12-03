@@ -307,10 +307,16 @@ public class SWT010_01 extends SWTTestCase {
 		item.setImage(image);
 		check(item.getImage() == image, "setImage/getImage");
 		check(item.getBounds().width >= 16, "an item with an image is at least as wide as the image: " + item.getBounds());
-		item.setDisabledImage(makeImage(1));
-		item.setHotImage(makeImage(2));
-		check(item.getDisabledImage() != null && item.getHotImage() != null, "disabled and hot images are kept");
+		Image disabled = makeImage(1), hot = makeImage(2);
+		item.setDisabledImage(disabled);
+		item.setHotImage(hot);
+		Button button = buttonOf(bar, item, false);
+		check(item.getDisabledImage() == disabled && item.getHotImage() == hot, "disabled and alternate images are kept");
+		OS.WinSendMsg(button.handle, OS.WM_MOUSEMOVE, 2 | (2 << 16), 0);
+		pump();
+		check(button.getImage() == image, "hover leaves the item's normal image installed");
 		item.setEnabled(false);
+		check(button.getImage() == disabled, "disabled image takes precedence");
 		item.setEnabled(true);
 		item.setImage(null);
 		check(item.getText().equals("Text"), "the text is back when the image is removed");
@@ -331,6 +337,8 @@ public class SWT010_01 extends SWTTestCase {
 		stranger.dispose();
 		bar.dispose();
 		image.dispose();
+		disabled.dispose();
+		hot.dispose();
 	}
 
 	void initComponents() {

@@ -27,6 +27,10 @@ Install the runtimes separately. The Eclipse ZIP contains the SDK binaries, reso
 
 Adjust the Java and workspace paths for your machine. Use a new workspace directory outside the installation for the first run. Add `-nosplash` to the command to start without the splash screen. The ZIP also includes `eclipse/README-OS2.txt` for offline reference.
 
+## Rebuild the Java debugger
+
+Run `ant.cmd -Declipsedir.bin=X:/apps/dev/eclipse launching.jar` against an Eclipse 2.0.1 SDK. Install the resulting `-classes-/plugins/org.eclipse.jdt.launching_2.0.1/launching.jar` in the SDK's matching plug-in directory. The patched launcher enables Java debugging and Scrapbook with IBM's OS/2 JDWP transport.
+
 ## License
 
 See the [Common Public License 1.0](doc/cpl-v10.html) and the notices shipped with Eclipse. This program uses the eCo Software Runtime.

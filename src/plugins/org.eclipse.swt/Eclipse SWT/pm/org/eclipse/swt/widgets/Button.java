@@ -45,6 +45,7 @@ import org.eclipse.swt.events.*;
 public class Button extends Control {
 	/* Set by ToolItem: the image is the disabled one, drawn as it is */
 	boolean disabledImageShown;
+	Image selectionImage;
 
 String text = "";
 Image image;
@@ -426,7 +427,7 @@ boolean mnemonicMatch (char key) {
 
 void releaseWidget () {
 	super.releaseWidget ();
-	image = null;
+	image = selectionImage = null;
 }
 
 /**
@@ -956,6 +957,8 @@ MRESULT wmDrawChild (int mp1, int mp2) {
     boolean hilited = (state & OS.BDS_HILITED) != 0;
     boolean def = (state & OS.BDS_DEFAULT) != 0;
     boolean enabled = (state & OS.BDS_DISABLED) == 0;
+    Image drawImage = enabled && (checked || hilited) && image != null &&
+        selectionImage != null && !selectionImage.isDisposed () ? selectionImage : image;
     
     boolean flat = (style & SWT.FLAT) != 0;
     boolean checkOrRadio = (style & (SWT.CHECK | SWT.RADIO)) != 0;
@@ -987,7 +990,7 @@ MRESULT wmDrawChild (int mp1, int mp2) {
      *  LINETYPE_ALTERNATE (i.e. focus rects) on some videocads/videodrivers.
      */
     if (
-        image != null ||
+        drawImage != null ||
         ((style & SWT.ARROW) != 0 && swp.cx > 22 && swp.cy > 22) ||
         (style & SWT.TOGGLE) != 0
     ) {
@@ -1021,7 +1024,7 @@ MRESULT wmDrawChild (int mp1, int mp2) {
         hbmMem = OS.GpiCreateBitmap (hpsMem, hdr, 0, null, null);
         OS.GpiSetBitmap (hpsMem, hbmMem);
 //@@TODO (dmik): replace with GpiQueryLogicalFont/GpiCreateLogicalFont
-        if (image == null)
+        if (drawImage == null)
             GC.internal_set_font (hpsMem, hdcMem, display, getFont().internal_get_handle());
         hps = hpsMem;
     }
@@ -1160,7 +1163,7 @@ MRESULT wmDrawChild (int mp1, int mp2) {
             OS.GpiMove (hps, pnt);
             OS.GpiPolyLine (hps, pnts.length / 2, pnts);
             OS.GpiEndArea (hps);
-        } else if ((style & SWT.TOGGLE) != 0 && image == null) {
+        } else if ((style & SWT.TOGGLE) != 0 && drawImage == null) {
             FONTMETRICS fm = new FONTMETRICS();
             OS.GpiQueryFontMetrics (hps, FONTMETRICS.sizeof, fm);
             Point size = new Point (0, 0);
@@ -1207,8 +1210,8 @@ MRESULT wmDrawChild (int mp1, int mp2) {
             OS.GpiDeleteBitmap (hBitmap);
         }
         
-        if (image != null && (style & SWT.ARROW) == 0) {
-            Rectangle bounds = image.getBounds();
+        if (drawImage != null && (style & SWT.ARROW) == 0) {
+            Rectangle bounds = drawImage.getBounds();
             int x = 0;
             int y = (swp.cy - bounds.height) / 2;
             if (checkOrRadio) {
@@ -1219,15 +1222,15 @@ MRESULT wmDrawChild (int mp1, int mp2) {
                     x ++; y --;
                 }
             }
-            if (image.type == SWT.BITMAP) {
+            if (drawImage.type == SWT.BITMAP) {
                 /* The transparent pixel shows the face of the button (it was copied: black) */
-                int transparent = image.internal_transparent_rgb ();
+                int transparent = drawImage.internal_transparent_rgb ();
                 int oldBackColor = OS.GpiQueryBackColor (hps), oldBackMix = OS.GpiQueryBackMix (hps);
                 if (transparent != -1) {
                     OS.GpiSetBackColor (hps, transparent);
                     OS.GpiSetBackMix (hps, OS.BM_SRCTRANSPARENT);
                 }
-                OS.GpiWCBitBlt (hps, image.handle, 4,
+                OS.GpiWCBitBlt (hps, drawImage.handle, 4,
                     new int[] {
                         x, y, x + bounds.width - 1, y + bounds.height - 1,
                         0, 0, bounds.width, bounds.height
@@ -1235,9 +1238,9 @@ MRESULT wmDrawChild (int mp1, int mp2) {
                     OS.ROP_SRCCOPY, OS.BBO_IGNORE);
                 OS.GpiSetBackColor (hps, oldBackColor);
                 OS.GpiSetBackMix (hps, oldBackMix);
-            } else if (image.type == SWT.ICON) {
-                int hbmColor = image.handle;
-                int hbmPointer = image.maskHandle;
+            } else if (drawImage.type == SWT.ICON) {
+                int hbmColor = drawImage.handle;
+                int hbmPointer = drawImage.maskHandle;
                 if (hbmPointer == 0) {
                     OS.WinDrawPointer (hps, x, y, hbmColor, OS.DP_NORMAL);
                 } else {
