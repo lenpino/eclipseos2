@@ -69,6 +69,73 @@ href="eclipseos2-xxe.css"
       discovery is a lower priority given the first timing.</li>
     </ul>
 
+    <h2 id="distribution-packaging">Packaging the Eclipse distribution</h2>
+
+    <ol>
+      <li>Use the SDK ZIP for the release being repackaged as the base. Save
+      its SHA-256 and use <kbd>lx_export.py --imports</kbd> to inspect every
+      shipped EXE and DLL before deciding which ones to update. The 2.0.1
+      ZIP had two importers of <kbd>CPPRMI40</kbd>, <kbd>eclipse.exe</kbd>
+      and <kbd>swtp2049.dll</kbd>.</li>
+
+      <li>Use the runtime from the VisualAge C++ Professional 4.0 for OS/2
+      <kbd>RUNTIME</kbd> directory. IBM's <kbd>REDISTR.TXT</kbd> instructs
+      distributors to rename the <kbd>CPP*40.DLL</kbd> runtime modules with
+      the IBM <kbd>DLLRNAME.EXE</kbd> utility. It refers to
+      <em>Redistribution Information</em> in the <em>License Information</em>
+      booklet for the distribution terms. The booklet was unavailable when
+      the 2.0.1 ZIP was repackaged.</li>
+
+      <li>Stage copies of the EXE and SWT DLL in a scratch directory. Copy
+      <kbd>CPPRMI40.DLL</kbd> there under the private name
+      <kbd>ECLPMI40.DLL</kbd>. On OS/2, run the following with the VisualAge
+      copy of <kbd>DLLRNAME.EXE</kbd> on PATH, or supply its full path.
+      <pre>dllrname ECLPMI40.DLL CPPRMI40=ECLPMI40
+dllrname ECLIPSE.EXE CPPRMI40=ECLPMI40
+dllrname SWTP2049.DLL CPPRMI40=ECLPMI40</pre>
+      Match the input filenames to that release. If the tool reports
+      <samp>SYS0318</samp> for <kbd>CPPLDM40.MSG</kbd>, inspect the resulting
+      modules. It emitted those messages during the 2.0.1 run and still
+      performed all three renames.</li>
+
+      <li>Verify that the runtime's LX module identity is
+      <kbd>ECLPMI40</kbd>. Verify that both consumers import it in place of
+      <kbd>CPPRMI40</kbd>, that the other imports and the consumer exports
+      match the originals, and that the bundled runtime exports the
+      symbols used by both consumers.</li>
+
+      <li>Place the private DLL beside <kbd>eclipse.exe</kbd> and keep the
+      patched SWT DLL in its original plug-in path. Include the
+      <kbd>eclipse.cmd</kbd> starter, the updated <kbd>README-OS2.txt</kbd>,
+      and the IBM runtime notice. Run <kbd>eclipse.cmd</kbd> from the
+      extracted Eclipse directory. The starter uses
+      <code>SysQueryExtLIBPATH</code> and <code>SysSetExtLIBPATH</code> to
+      prepend that directory to <kbd>BEGINLIBPATH</kbd> before launching and
+      restore the earlier value afterward. IBM Java and the eCo Software
+      Runtime remain prerequisites. See the IBM
+      <a href="https://komh.github.io/os2books/technote.htm">REXX technical
+      notes</a> and the IBM Control Program Programming Reference,
+      <em>DosSetExtLIBPATH - Remarks</em>.</li>
+
+      <li>Verify ZIP integrity and compare archive members with the base ZIP.
+      Test the extracted ZIP on OS/2 in a separate installation directory
+      and workspace. In the 2.0.1 VM test, the Workbench opened with the
+      normal command. Its log recorded splash-related return codes 457 and
+      460. A second launch with <kbd>-nosplash</kbd> opened the Workbench
+      with no errors logged.</li>
+
+      <li>For an authorized replacement on GitHub Releases, upload the new
+      ZIP under a temporary name and verify its size and SHA-256 before
+      swapping the download name. Update the release text and checksum to
+      match the ZIP, then verify the final asset and remove the superseded
+      upload. Preserve the canonical download name.</li>
+    </ol>
+
+    <p>The <a href="https://github.com/lenpino/eclipseos2/releases/tag/os2-2.0.1-20261129">2.0.1
+    release</a> was updated with this package on 2026-12-04. The ZIP is
+    43,481,069 bytes and its SHA-256 is
+    <code>fff2741108c0e7474b2e142e912b005b9e03fe7c875fb7b1eea59685285555e1</code>.</p>
+
     <h2>Defects found and fixed</h2>
 
     <table>
