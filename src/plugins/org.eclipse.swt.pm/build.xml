@@ -3,7 +3,7 @@
 
     <target name="init" depends="properties">
         <property name="fragment" value="org.eclipse.swt.pm"/>
-        <property name="version.suffix" value="_2.0.1"/>
+        <property name="version.suffix" value="_2.1.3"/>
         <property name="full.name" value="${fragment}${version.suffix}"/>
         <property name="temp.folder" value="${basedir}/temp.folder"/>
         <property name="plugin.destination" value="${basedir}"/>
@@ -36,7 +36,7 @@
         <delete dir="${temp.folder}/ws/pm/swt.jar.bin"/>
         <mkdir dir="${temp.folder}/ws/pm/swt.jar.bin"/>
         <!--javac destdir="${temp.folder}/ws/pm/swt.jar.bin" verbose="true" debug="on" failonerror="no" bootclasspath="${bootclasspath}"-->
-        <javac destdir="${temp.folder}/ws/pm/swt.jar.bin" debug="on" failonerror="no" bootclasspath="${bootclasspath}" includesfile="classes.inc">
+        <javac destdir="${temp.folder}/ws/pm/swt.jar.bin" debug="on" failonerror="yes" bootclasspath="${bootclasspath}" includesfile="classes.inc">
             <src path="${plugindir}/Eclipse SWT/pm/" />
             <src path="${plugindir}/Eclipse SWT/emulated/coolbar/" />
             <src path="${plugindir.orig}/Eclipse SWT/common/" />
@@ -64,7 +64,8 @@
             <src path="${plugindir}/Eclipse SWT/emulated/bidi/"/>
             <src path="${plugindir}/Eclipse SWT Program/pm/"/>
             <!-- src path="${plugindir}/Eclipse SWT Program/common/"/ -->
-            <src path="${plugindir.orig}/Eclipse SWT Custom Widgets/common/"/>
+            <src path="${plugindir}/Eclipse SWT Custom Widgets/"/>
+            <src path="${plugindir.orig}/Eclipse SWT Custom Widgets/"/>
         </javac>
         <property name="includes" value=""/>
         <property name="excludes" value="**/*.java,**/*.bak,**/library/,**/.nbattrs"/>
@@ -123,7 +124,8 @@
             <fileset dir="${plugindir}/Eclipse SWT/emulated/bidi/" includes="**/*.java" excludes=""/>
             <fileset dir="${plugindir}/Eclipse SWT Program/pm/" includes="**/*.java" excludes=""/>
             <!-- fileset dir="${plugindir}/Eclipse SWT Program/common/" includes="**/*.java" excludes=""/ -->
-            <fileset dir="${plugindir.orig}/Eclipse SWT Custom Widgets/common/" includes="**/*.java" excludes=""/>
+            <fileset dir="${plugindir}/Eclipse SWT Custom Widgets/pm/" includes="**/*.java"/>
+            <fileset dir="${plugindir.orig}/Eclipse SWT Custom Widgets/common/" includes="**/*.java" excludes="org/eclipse/swt/custom/CCombo.java"/>
         </zip>
     </target>
 

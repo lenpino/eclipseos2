@@ -1266,6 +1266,16 @@ void setSystemMenu () {
 }
 
 /**
+ * Returns the visibility flag of the frame controlled by setVisible.
+ * The client window can retain its visible flag while the frame is hidden.
+ */
+public boolean getVisible () {
+    checkWidget ();
+    int bits = OS.WinQueryWindowULong (frameHandle, OS.QWL_STYLE);
+    return (bits & OS.WS_VISIBLE) != 0;
+}
+
+/**
  * Sets the receiver's text, which is the string that the
  * window manager will typically display as the receiver's
  * <em>title</em>, to the argument, which may not be null. 
@@ -1368,7 +1378,25 @@ boolean translateAccelerator (QMSG qmsg) {
 	if (menuBar != null && !menuBar.isEnabled ()) return false;
 	if (hAccel == -1) createAcceleratorTable ();
 	if (hAccel == 0) return false;
-	return OS.WinTranslateAccel (getDisplay().hab, handle, hAccel, qmsg);
+	int hab = getDisplay ().hab;
+	if (OS.WinTranslateAccel (hab, handle, hAccel, qmsg)) return true;
+	if ((qmsg.mp1 & (OS.KC_CTRL | OS.KC_ALT)) == 0 || (qmsg.mp1 & OS.KC_KEYUP) != 0) return false;
+	// PM compares character accelerators by case, while SWT uses the
+	// same letter for the shortcut with Ctrl or Alt held down.
+	int key = qmsg.mp2 & 0xFFFF;
+	int alternate;
+	if ('a' <= key && key <= 'z') {
+		alternate = key - 'a' + 'A';
+	} else if ('A' <= key && key <= 'Z') {
+		alternate = key - 'A' + 'a';
+	} else {
+		return false;
+	}
+	int original = qmsg.mp2;
+	qmsg.mp2 = (original & 0xFFFF0000) | alternate;
+	if (OS.WinTranslateAccel (hab, handle, hAccel, qmsg)) return true;
+	qmsg.mp2 = original;
+	return false;
     
 }
 

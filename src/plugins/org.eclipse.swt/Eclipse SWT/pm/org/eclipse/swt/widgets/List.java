@@ -1466,7 +1466,8 @@ public void showSelection () {
 }
 
 int widgetStyle () {
-	int bits = super.widgetStyle () | OS.LS_NOADJUSTPOS;
+	// The scroll-bar style bit SBS_VERT means LS_MULTIPLESEL on a list box.
+	int bits = (super.widgetStyle () & ~OS.SBS_VERT) | OS.LS_NOADJUSTPOS;
 //	if ((style & SWT.SINGLE) != 0) return bits;
 	if ((style & SWT.MULTI) != 0) {
 		if ((style & SWT.SIMPLE) != 0)

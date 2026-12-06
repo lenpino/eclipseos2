@@ -10,6 +10,8 @@ import org.eclipse.swt.graphics.GC;
  * emulated platforms.
  */
 public class BidiUtil {
+	public static final int KEYBOARD_NON_BIDI = 0;
+	public static final int KEYBOARD_BIDI = 1;
 	// Keyboard language ids
 	public static final int KEYBOARD_LATIN = 0;
 	public static final int KEYBOARD_HEBREW = 1;
@@ -26,6 +28,7 @@ public class BidiUtil {
 	public static final int CLASS_HEBREW = 2;
 	public static final int CLASS_ARABIC = 2;
 	public static final int CLASS_LOCALNUMBER = 4;
+	public static final int CLASS_LATINNUMBER = 5;
 	public static final int REORDER = 0;				
 	public static final int LIGATE = 0;
 	public static final int GLYPHSHAPE = 0;
@@ -70,6 +73,14 @@ public static char[] getRenderInfo(GC gc, String text, int[] order, byte[] class
 /*
  * Not implemented. Returns 0.
  */
+public static boolean isKeyboardBidi() {
+	return false;
+}
+
+public static boolean setOrientation(int hwnd, int orientation) {
+	return false;
+}
+
 public static int getKeyboardLanguage() {
 	return 0;
 }

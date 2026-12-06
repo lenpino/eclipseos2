@@ -8,6 +8,10 @@ program, is the current baseline. The project can evolve beyond that version.
 
 - Leo performs inspections, builds, installation changes, and interactive testing on the OS/2 VM. Give him the commands or UI steps and the expected result. Wait for his observations before treating VM behavior as verified.
 - The VM has the original Eclipse 2.0.1 sources, including the Windows SWT implementation, under `X:\apps\dev\fuentes\eclipse2.0.1\plugins`. Use those sources as the Windows reference. Ask Leo to provide any files needed locally. Do not search for those sources on the internet.
+- Leo tests Eclipse from the existing **Eclipse** desktop icon in the VM. Before handing over a
+  build for interactive testing, make that build available from the same icon with its own
+  workspace and the startup command documented for that build. Follow `README-VM.md` to update
+  the target and confirm the build that opens. Use the icon launch for interactive acceptance.
 
 ## Retrieval
 
@@ -65,6 +69,9 @@ decisions or implementations in the primary sources.
   ask for the compiler output as well.
 - See `README-VM.md` for the VM workflow and known traps. Follow the VM workflow above for build
   and test requests.
+- At every Eclipse version upgrade, start with the
+  [upgrade procedure](doc/lessons.html#eclipse-version-upgrades). Use it to select files before
+  opening source trees, then record the findings for that release in `doc/lessons.html`.
 
 ## Line endings
 

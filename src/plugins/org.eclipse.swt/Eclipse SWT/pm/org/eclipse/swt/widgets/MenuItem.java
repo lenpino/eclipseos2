@@ -215,40 +215,16 @@ void fillAccel (ACCEL accel) {
 	accel.fs = 0;
 	accel.cmd = accel.key = 0;
 	if (accelerator == 0) return;
-	int fs = OS.AF_VIRTUALKEY;
 	int key = accelerator & ~(SWT.ALT | SWT.CTRL | SWT.SHIFT);
 	int vKey = Display.untranslateKey (key);
 	if (vKey != 0) {
-		key = vKey;	
-	} //else {
-//		switch (key) {
-//			/*
-//			* Bug in Windows.  For some reason, VkKeyScan
-//			* fails to map ESC to VK_ESCAPE and DEL to
-//			* VK_DELETE.  The fix is to map these keys
-//			* as a special case.
-//			*/
-//			case 27: key = OS.VK_ESC; break;
-//			case 127: key = OS.VK_DELETE; break;
-//			default: {
-////				key = wcsToMbcs ((char) key);
-//				if (key == 0) return;
-////				if (OS.IsWinCE) {
-////					key = OS.CharUpper ((short) key);
-////				} else {
-//					vKey = OS.VkKeyScan ((short) key) & 0xFF;
-//					if (vKey == -1) {
-//						fs = 0;
-//					} else {
-//						key = vKey;
-//					}
-////				}
-//			}
-//		}
-//	}
-	accel.key = (short) key;
+		accel.key = (short) vKey;
+		accel.fs = (byte) OS.AF_VIRTUALKEY;
+	} else {
+		accel.key = (short) key;
+		accel.fs = (byte) OS.AF_CHAR;
+	}
 	accel.cmd = (short) id;
-	accel.fs = (byte) fs;
 	if ((accelerator & SWT.ALT) != 0) accel.fs |= OS.AF_ALT;
 	if ((accelerator & SWT.CTRL) != 0) accel.fs |= OS.AF_CONTROL;
 	if ((accelerator & SWT.SHIFT) != 0) accel.fs |= OS.AF_SHIFT;

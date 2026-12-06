@@ -2568,6 +2568,7 @@ public static final int IDP_ICON_WARNING_80             = 3360; // "Warning" - "
    public static final int CMA_INVALIDATE            = 0x0002;
    public static final int CMA_ICON                  = 0x0800;
    public static final int CMA_TEXT                  = 0x1000;
+   public static final int CMA_PARTIAL               = 0x2000;
    public static final int CMA_WINDOW                = 0x0002;
    public static final int CMA_WORKSPACE             = 0x0004;
    public static final int CMA_VERTICAL              = 0x0400;

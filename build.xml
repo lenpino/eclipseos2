@@ -83,10 +83,10 @@
         <ant antfile="build.xml" target="build.jars" dir="src/plugins/org.eclipse.platform" />
     </target>
 
-    <!-- Rebuild the OS/2 debugger class over the Eclipse 2.0.1 SDK jar. -->
+    <!-- Rebuild the OS/2 debugger class over the Eclipse 2.1.3 SDK jar. -->
     <target name="launching.jar" depends="init,build.prp">
-        <property name="eclipsedir.bin" value="${eclipsedir.orig}/../../eclipse" />
-        <property name="launching.plugin" value="org.eclipse.jdt.launching_2.0.1" />
+        <property name="eclipsedir.bin" value="${eclipsedir.orig}/../../eclipse213" />
+        <property name="launching.plugin" value="org.eclipse.jdt.launching_2.1.1" />
         <property name="launching.original.jar" value="${eclipsedir.bin}/plugins/${launching.plugin}/launching.jar" />
         <property name="launching.output" value="${dev.classes}/plugins/${launching.plugin}" />
         <property name="launching.classes" value="${launching.output}/classes" />
@@ -102,6 +102,7 @@
                     <include name="org.eclipse.core.runtime_*/runtime.jar" />
                     <include name="org.eclipse.core.resources_*/resources.jar" />
                     <include name="org.eclipse.debug.core_*/dtcore.jar" />
+                    <include name="org.eclipse.jdt.core_*/jdtcore.jar" />
                     <include name="org.eclipse.jdt.debug_*/jdi.jar" />
                     <include name="org.eclipse.jdt.debug_*/jdimodel.jar" />
                 </fileset>
@@ -392,7 +393,7 @@
 # build.prp: EclipseOS2 build options
 
 # path to the original Eclipse source distribution
-eclipsedir.orig=${basedir}/../../fuentes/eclipse2.0.1
+eclipsedir.orig=${basedir}/../../fuentes/eclipse2.1.3
 
 # default part and step number for test (run) target
 # currently the value for part can be 'swt' only

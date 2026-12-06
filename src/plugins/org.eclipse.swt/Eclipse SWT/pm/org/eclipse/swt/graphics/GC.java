@@ -84,8 +84,23 @@ GC() {
  */
 
 public GC(Drawable drawable) {
+	this (drawable, SWT.NONE);
+}
+
+/**
+ * Constructs a graphics context with the requested text orientation.
+ * If both orientation bits are present, left-to-right takes precedence.
+ *
+ * @param drawable the drawable to draw on
+ * @param style the requested orientation
+ * @see #GC(Drawable)
+ * @since 2.1.2
+ */
+public GC(Drawable drawable, int style) {
 	if (drawable == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
 	GCData data = new GCData ();
+	if ((style & SWT.LEFT_TO_RIGHT) != 0) style &= ~SWT.RIGHT_TO_LEFT;
+	data.style = style & (SWT.LEFT_TO_RIGHT | SWT.RIGHT_TO_LEFT);
 	data.doInit = true;
 	int hps = drawable.internal_new_GC (data);
 	Device device = data.device;
@@ -94,6 +109,18 @@ public GC(Drawable drawable) {
 	data.device = device;
 	init (drawable, data, hps);
 	if (device.tracking) device.new_Object(this);	
+}
+
+/**
+ * Returns the orientation style bits of this graphics context.
+ *
+ * @return the graphics context style
+ * @exception SWTException if the graphics context is disposed
+ * @since 2.1.2
+ */
+public int getStyle () {
+	if (handle == 0) SWT.error(SWT.ERROR_GRAPHIC_DISPOSED);
+	return data.style;
 }
 
 /**
@@ -717,7 +744,7 @@ void drawBitmapAlpha (Image srcImage,
 		ImageData.blit (ImageData.BLIT_SRC,
 			srcImage.alphaData, 8, imgWidth, ImageData.MSB_FIRST,
             srcX, imgHeight - (srcY + srcHeight), srcWidth, srcHeight, null, null, null,
-			ImageData.ALPHA_OPAQUE, null, 0,
+			ImageData.ALPHA_OPAQUE, null, 0, 0, 0,
 			srcAlphaData, 8, destWidth, ImageData.MSB_FIRST,
             0, 0, destWidth, destHeight, null, null, null,
 			false, true);
@@ -877,7 +904,7 @@ void drawBitmapTransparent (Image srcImage,
                 ImageData.blit (ImageData.BLIT_SRC,
                     srcData, depth, srcBytesPerLine, ImageData.MSB_FIRST,
                     srcX, 0, srcWidth, srcHeight, 0, 0, 0,
-                    ImageData.ALPHA_OPAQUE, null, 0,
+                    ImageData.ALPHA_OPAQUE, null, 0, 0, 0,
                     newData, depth, newBytesPerLine, ImageData.MSB_FIRST,
                     0, 0, destWidth, destHeight, 0, 0, 0,
                     false, false);
@@ -885,7 +912,7 @@ void drawBitmapTransparent (Image srcImage,
                 ImageData.blit (ImageData.BLIT_SRC,
                     srcData, depth, srcBytesPerLine, ImageData.MSB_FIRST,
                     srcX, 0, srcWidth, srcHeight, null, null, null,
-                    ImageData.ALPHA_OPAQUE, null, 0,
+                    ImageData.ALPHA_OPAQUE, null, 0, 0, 0,
                     newData, depth, newBytesPerLine, ImageData.MSB_FIRST,
                     0, 0, destWidth, destHeight, null, null, null,
                     false, false);

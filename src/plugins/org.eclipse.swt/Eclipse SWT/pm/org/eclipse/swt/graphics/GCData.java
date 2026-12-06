@@ -30,6 +30,7 @@ import org.eclipse.swt.internal.pm.*;
 public final class GCData {
     public Device device;
     public Image image;
+    public int style;
     /*
      *  The CLR_DEFAULT constant is used in SWT only to mark that the default
      *  color should be actually set and it is never used directly as a value

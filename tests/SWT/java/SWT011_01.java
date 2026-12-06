@@ -598,6 +598,88 @@ public class SWT011_01 extends SWTTestCase {
 		window.dispose();
 	}
 
+	void checkTopItem() {
+		saySubObjective("Top item independent of selection");
+		Shell window = new Shell(display, SWT.NO_TRIM);
+		window.setBounds(20, 20, 240, 160);
+		window.open();
+		try {
+			final Tree tree = new Tree(window, SWT.MULTI | SWT.BORDER);
+			tree.setBounds(0, 0, 200, 120);
+			check(tree.getTopItem() == null, "an empty tree has no top item");
+
+			TreeItem[] rows = new TreeItem[40];
+			for (int i = 0; i < rows.length; i++) {
+				rows[i] = new TreeItem(tree, SWT.NONE);
+				rows[i].setText("Row " + i);
+			}
+			rows[15].setText("A wide label to make horizontal scrolling available across several rows in this tree");
+			TreeItem branch = new TreeItem(rows[12], SWT.NONE);
+			branch.setText("Branch");
+			TreeItem leaf = new TreeItem(branch, SWT.NONE);
+			leaf.setText("Leaf");
+			settle(tree);
+			check(tree.getTopItem() == rows[0], "the first row is initially at the top");
+			OS.WinSendMsg(tree.handle, OS.CM_SCROLLWINDOW, OS.CMA_VERTICAL, 7);
+			check(rows[0].getBounds().y < 0 && tree.getTopItem() == rows[0],
+					"a partially visible row is still the top item");
+			tree.setSelection(new TreeItem[] {rows[1]});
+			final int[] selections = new int[1], expansions = new int[1];
+			tree.addSelectionListener(new SelectionAdapter() {
+				public void widgetSelected(SelectionEvent event) { selections[0]++; }
+			});
+			tree.addTreeListener(new TreeAdapter() {
+				public void treeExpanded(TreeEvent event) { expansions[0]++; }
+			});
+
+			tree.setTopItem(rows[10]);
+			check(tree.getTopItem() == rows[10], "a lower item scrolls up to the top");
+			tree.setTopItem(rows[8]);
+			check(tree.getTopItem() == rows[8], "an upper item scrolls down to the top");
+			OS.WinSendMsg(tree.handle, OS.CM_SCROLLWINDOW, OS.CMA_HORIZONTAL, 90);
+			Rectangle scrolled = rows[8].getBounds();
+			check(scrolled.x + scrolled.width < 0 && tree.getTopItem() == rows[8],
+					"horizontal scrolling cannot change the top row");
+			tree.setTopItem(leaf);
+			check(rows[12].getExpanded() && branch.getExpanded() && tree.getTopItem() == leaf,
+					"setting a nested item expands all of its ancestors");
+			tree.setTopItem(rows[rows.length - 1]);
+			Rectangle last = rows[rows.length - 1].getBounds();
+			check(last.y >= 0 && last.y < tree.getClientArea().height && tree.getTopItem() != null,
+					"scrolling to the last item stops at the end of the scrollbar");
+			settle(tree);
+			check(tree.getSelection().length == 1 && tree.getSelection()[0] == rows[1] &&
+					selections[0] == 0 && expansions[0] == 0,
+					"setting the top item preserves selection and sends no selection or expand events");
+
+			Tree another = new Tree(window, SWT.NONE);
+			final TreeItem foreign = new TreeItem(another, SWT.NONE);
+			TreeItem oldTop = tree.getTopItem();
+			tree.setTopItem(foreign);
+			check(tree.getTopItem() == oldTop, "an item from another tree is ignored");
+			check(throwsRange(new Runnable() {
+				public void run() { tree.setTopItem(null); }
+			}), "a null top item is rejected");
+			foreign.dispose();
+			check(throwsRange(new Runnable() {
+				public void run() { tree.setTopItem(foreign); }
+			}), "a disposed top item is rejected");
+
+			another.setBounds(0, 126, 200, 10);
+			TreeItem shortViewportTop = new TreeItem(another, SWT.NONE);
+			shortViewportTop.setText("First");
+			TreeItem shortViewportNext = new TreeItem(another, SWT.NONE);
+			shortViewportNext.setText("Second");
+			new TreeItem(another, SWT.NONE).setText("Third");
+			settle(another);
+			another.setTopItem(shortViewportNext);
+			check(another.getTopItem() == shortViewportNext,
+					"a viewport shorter than one row still reports the requested item");
+		} finally {
+			window.dispose();
+		}
+	}
+
 	void checkImageSpacing() {
 		saySubObjective("Tree rows reserve image space only when they have an image");
 		Shell window = new Shell(display, SWT.NO_TRIM);
@@ -930,6 +1012,7 @@ public class SWT011_01 extends SWTTestCase {
 		checkColorsOnScreen();
 		checkChecksOnScreen();
 		checkScrollingOnScreen();
+		checkTopItem();
 		say("\n" + checks + " checks passed.\n");
 
 		sayObjective("Interactive: click, Ctrl and Shift click, the arrow keys, double click, Enter, the plus signs (they do not select), the check boxes and the space bar, the buttons Show the last / Show the first");

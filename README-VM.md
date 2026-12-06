@@ -129,6 +129,19 @@ variables de entorno `VM_HOST`, `VM_USER`, `VM_PASS`, `VM_SWT_DIR`).
   desde el Mac. Reiniciar la VM o renovar el DHCP.
 - `start` sin `/C` deja la consola abierta cuando el programa termina: usar
   `start "titulo" /C /WIN cmd /c "..."`.
+- Para entregar una compilación a Leo, actualiza el objeto **Eclipse** que ya
+  está en el escritorio de la VM. En sus propiedades, usa como directorio de
+  inicio el de la instalación que se va a probar y apunta al comando de
+  arranque de esa distribución. Usa `eclipse.cmd` para el paquete que trae
+  el runtime de VisualAge y configura los argumentos de Java y `-data` con
+  un workspace dedicado a esa versión. Comprueba con Leo que al abrir el
+  icono aparece la versión prevista en **Help > About Eclipse** y que usa
+  el workspace indicado. Las pruebas por consola pueden servir de diagnóstico.
+- Eclipse 2.1.3 en la VM (`X:\apps\dev\eclipse213`): el objeto **Eclipse**
+  ejecuta `eclipse213.cmd` desde esa instalación. El script usa IBM Java
+  `java.exe`, abre `workspace` bajo esa carpeta y repite el arranque una vez
+  si Eclipse devuelve 23 al inicializar la configuración. La salida queda en
+  `e213.out` y los errores del Workbench en `workspace\.metadata\.log`.
 - Eclipse 2.0.1 en la VM (`X:\apps\dev\eclipse`): tras `ant.cmd swt.jar`, copiar
   `src\plugins\org.eclipse.swt.pm\ws\pm\swt.jar` a
   `plugins\org.eclipse.swt.pm_2.0.1\ws\pm\` (OS/2 deja copiarlo con Eclipse

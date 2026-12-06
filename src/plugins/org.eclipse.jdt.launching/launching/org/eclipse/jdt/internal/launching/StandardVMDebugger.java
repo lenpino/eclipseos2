@@ -1,9 +1,15 @@
+/*******************************************************************************
+ * Copyright (c) 2000, 2003 IBM Corporation and others.
+ * All rights reserved. This program and the accompanying materials
+ * are made available under the terms of the Common Public License v1.0
+ * which accompanies this distribution, and is available at
+ * http://www.eclipse.org/legal/cpl-v10.html
+ *
+ * Contributors:
+ *     IBM Corporation - initial API and implementation
+ *******************************************************************************/
 package org.eclipse.jdt.internal.launching;
 
-/*
- * (c) Copyright IBM Corp. 2000, 2001.
- * All Rights Reserved.
- */
 
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +26,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.SubProgressMonitor;
 import org.eclipse.debug.core.DebugEvent;
 import org.eclipse.debug.core.DebugException;
 import org.eclipse.debug.core.DebugPlugin;
@@ -46,6 +53,60 @@ import com.sun.jdi.connect.ListeningConnector;
  */
 public class StandardVMDebugger extends StandardVMRunner {
 
+
+	/**
+	 * Used to attach to a VM in a seperate thread, to allow for cancellation
+	 * and detect that the associated System process died before the connect
+	 * occurred.
+	 */
+	class ConnectRunnable implements Runnable {
+
+		private VirtualMachine fVirtualMachine = null;
+		private ListeningConnector fConnector = null;
+		private Map fConnectionMap = null;
+		private Exception fException = null;
+
+		/**
+		 * Constructs a runnable to connect to a VM via the given connector
+		 * with the given connection arguments.
+		 *
+		 * @param connector
+		 * @param map
+		 */
+		public ConnectRunnable(ListeningConnector connector, Map map) {
+			fConnector = connector;
+			fConnectionMap = map;
+		}
+
+		public void run() {
+			try {
+				fVirtualMachine = fConnector.accept(fConnectionMap);
+			} catch (IOException e) {
+				fException = e;
+			} catch (IllegalConnectorArgumentsException e) {
+				fException = e;
+			}
+		}
+
+		/**
+		 * Returns the VM that was attached to, or <code>null</code> if none.
+		 *
+		 * @return the VM that was attached to, or <code>null</code> if none
+		 */
+		public VirtualMachine getVirtualMachine() {
+			return fVirtualMachine;
+		}
+
+		/**
+		 * Returns any exception that occurred while attaching, or <code>null</code>.
+		 *
+		 * @return IOException or IllegalConnectorArgumentsException
+		 */
+		public Exception getException() {
+			return fException;
+		}
+	}
+
 	/**
 	 * Creates a new launcher
 	 */
@@ -54,7 +115,7 @@ public class StandardVMDebugger extends StandardVMRunner {
 	}
 
 	/**
-	 * @see IVMRunner#run(VMRunnerConfiguration, ILaunch, IProgressMonitor)
+	 * @see org.eclipse.jdt.launching.IVMRunner#run(VMRunnerConfiguration, ILaunch, IProgressMonitor)
 	 */
 	public void run(VMRunnerConfiguration config, ILaunch launch, IProgressMonitor monitor) throws CoreException {
 
@@ -62,15 +123,23 @@ public class StandardVMDebugger extends StandardVMRunner {
 			monitor = new NullProgressMonitor();
 		}
 
+		IProgressMonitor subMonitor = new SubProgressMonitor(monitor, 1);
+		subMonitor.beginTask(LaunchingMessages.getString("StandardVMDebugger.Launching_VM..._1"), 4); //$NON-NLS-1$
+		subMonitor.subTask(LaunchingMessages.getString("StandardVMDebugger.Finding_free_socket..._2")); //$NON-NLS-1$
+
 		int port= SocketUtil.findUnusedLocalPort("", 5000, 15000); //$NON-NLS-1$
 		if (port == -1) {
 			abort(LaunchingMessages.getString("StandardVMDebugger.Could_not_find_a_free_socket_for_the_debugger_1"), null, IJavaLaunchConfigurationConstants.ERR_NO_SOCKET_AVAILABLE); //$NON-NLS-1$
 		}
 
+		subMonitor.worked(1);
+
 		// check for cancellation
 		if (monitor.isCanceled()) {
 			return;
 		}
+
+		subMonitor.subTask(LaunchingMessages.getString("StandardVMDebugger.Constructing_command_line..._3")); //$NON-NLS-1$
 
 		String program= constructProgramString(config);
 
@@ -113,6 +182,9 @@ public class StandardVMDebugger extends StandardVMRunner {
 			return;
 		}
 
+		subMonitor.worked(1);
+		subMonitor.subTask(LaunchingMessages.getString("StandardVMDebugger.Starting_virtual_machine..._4")); //$NON-NLS-1$
+
 		ListeningConnector connector= getConnector();
 		if (connector == null) {
 			abort(LaunchingMessages.getString("StandardVMDebugger.Couldn__t_find_an_appropriate_debug_connector_2"), null, IJavaLaunchConfigurationConstants.ERR_CONNECTOR_NOT_AVAILABLE); //$NON-NLS-1$
@@ -121,55 +193,98 @@ public class StandardVMDebugger extends StandardVMRunner {
 
 		specifyArguments(map, port);
 		Process p= null;
-		boolean launched= false;
 		try {
-			if (monitor.isCanceled()) {
-				return;
-			}
-			connector.startListening(map);
 			try {
-				File workingDir = getWorkingDir(config);
-				p = exec(cmdLine, workingDir);
-				if (p == null || monitor.isCanceled()) {
+				// check for cancellation
+				if (monitor.isCanceled()) {
 					return;
 				}
 
-				IProcess process= DebugPlugin.getDefault().newProcess(launch, p, renderProcessLabel(cmdLine));
-				process.setAttribute(JavaRuntime.ATTR_CMDLINE, renderCommandLine(cmdLine));
+				connector.startListening(map);
 
+				File workingDir = getWorkingDir(config);
+				p = exec(cmdLine, workingDir);
+				if (p == null) {
+					return;
+				}
+
+				// check for cancellation
+				if (monitor.isCanceled()) {
+					p.destroy();
+					return;
+				}
+
+				IProcess process= DebugPlugin.newProcess(launch, p, renderProcessLabel(cmdLine), getDefaultProcessMap());
+				process.setAttribute(IProcess.ATTR_CMDLINE, renderCommandLine(cmdLine));
+				subMonitor.worked(1);
+				subMonitor.subTask(LaunchingMessages.getString("StandardVMDebugger.Establishing_debug_connection..._5")); //$NON-NLS-1$
 				boolean retry= false;
 				do  {
 					try {
-						VirtualMachine vm= connector.accept(map);
+
+						ConnectRunnable runnable = new ConnectRunnable(connector, map);
+						Thread connectThread = new Thread(runnable, "Listening Connector"); //$NON-NLS-1$
+						connectThread.start();
+						while (connectThread.isAlive()) {
+							if (monitor.isCanceled()) {
+								connector.stopListening(map);
+								p.destroy();
+								return;
+							}
+							try {
+								p.exitValue();
+								// process has terminated - stop waiting for a connection
+								try {
+									connector.stopListening(map);
+								} catch (IOException e) {
+									// expected
+								}
+								checkErrorMessage(process);
+							} catch (IllegalThreadStateException e) {
+								// expected while process is alive
+							}
+							try {
+								Thread.sleep(100);
+							} catch (InterruptedException e) {
+							}
+						}
+
+						Exception ex = runnable.getException();
+						if (ex instanceof IllegalConnectorArgumentsException)						 {
+							throw (IllegalConnectorArgumentsException)ex;
+						}
+						if (ex instanceof InterruptedIOException) {
+							throw (InterruptedIOException)ex;
+						}
+						if (ex instanceof IOException) {
+							throw (IOException)ex;
+						}
+
+						VirtualMachine vm= runnable.getVirtualMachine();
 						String name = renderDebugTarget(config.getClassToLaunch(), port);
 						if ("dtsock".equals(transport)) { //$NON-NLS-1$
 							createOS2DebugTarget(launch, vm, name, process);
 						} else {
 							JDIDebugModel.newDebugTarget(launch, vm, name, process, true, false);
 						}
-						launched= true;
+						subMonitor.worked(1);
+						subMonitor.done();
 						return;
 					} catch (InterruptedIOException e) {
-						String errorMessage= process.getStreamsProxy().getErrorStreamMonitor().getContents();
-						if (errorMessage.length() == 0) {
-							errorMessage= process.getStreamsProxy().getOutputStreamMonitor().getContents();
-						}
-						if (errorMessage.length() != 0) {
-							abort(errorMessage, e, IJavaLaunchConfigurationConstants.ERR_VM_LAUNCH_ERROR);
-						} else {
-							// timeout, consult status handler if there is one
-							IStatus status = new Status(IStatus.ERROR, LaunchingPlugin.getUniqueIdentifier(), IJavaLaunchConfigurationConstants.ERR_VM_CONNECT_TIMEOUT, "", e); //$NON-NLS-1$
-							IStatusHandler handler = DebugPlugin.getDefault().getStatusHandler(status);
+						checkErrorMessage(process);
 
-							retry= false;
-							if (handler == null) {
-								// if there is no handler, throw the exception
-								throw new CoreException(status);
-							} else {
-								Object result = handler.handleStatus(status, this);
-								if (result instanceof Boolean) {
-									retry = ((Boolean)result).booleanValue();
-								}
+						// timeout, consult status handler if there is one
+						IStatus status = new Status(IStatus.ERROR, LaunchingPlugin.getUniqueIdentifier(), IJavaLaunchConfigurationConstants.ERR_VM_CONNECT_TIMEOUT, "", e); //$NON-NLS-1$
+						IStatusHandler handler = DebugPlugin.getDefault().getStatusHandler(status);
+
+						retry= false;
+						if (handler == null) {
+							// if there is no handler, throw the exception
+							throw new CoreException(status);
+						} else {
+							Object result = handler.handleStatus(status, this);
+							if (result instanceof Boolean) {
+								retry = ((Boolean)result).booleanValue();
 							}
 						}
 					}
@@ -181,10 +296,9 @@ public class StandardVMDebugger extends StandardVMRunner {
 			abort(LaunchingMessages.getString("StandardVMDebugger.Couldn__t_connect_to_VM_4"), e, IJavaLaunchConfigurationConstants.ERR_CONNECTION_FAILED);  //$NON-NLS-1$
 		} catch (IllegalConnectorArgumentsException e) {
 			abort(LaunchingMessages.getString("StandardVMDebugger.Couldn__t_connect_to_VM_5"), e, IJavaLaunchConfigurationConstants.ERR_CONNECTION_FAILED);  //$NON-NLS-1$
-		} finally {
-			if (!launched && p != null) {
-				p.destroy();
-			}
+		}
+		if (p != null) {
+			p.destroy();
 		}
 	}
 
@@ -234,12 +348,22 @@ public class StandardVMDebugger extends StandardVMRunner {
 	private String getSocketTransport() {
 		if ("os2".equals(BootLoader.getOS())) { //$NON-NLS-1$
 			// IBM's OS/2 JDWP agent loads the transport by its DLL name.
-			File install = new File(getJDKLocation());
+			File install = fVMInstance.getInstallLocation();
 			if (new File(install, "bin/dtsock.dll").isFile() || new File(install, "jre/bin/dtsock.dll").isFile()) { //$NON-NLS-1$ //$NON-NLS-2$
 				return "dtsock"; //$NON-NLS-1$
 			}
 		}
 		return "dt_socket"; //$NON-NLS-1$
+	}
+
+	protected void checkErrorMessage(IProcess process) throws CoreException {
+		String errorMessage= process.getStreamsProxy().getErrorStreamMonitor().getContents();
+		if (errorMessage.length() == 0) {
+			errorMessage= process.getStreamsProxy().getOutputStreamMonitor().getContents();
+		}
+		if (errorMessage.length() != 0) {
+			abort(errorMessage, null, IJavaLaunchConfigurationConstants.ERR_VM_LAUNCH_ERROR);
+		}
 	}
 
 	protected void specifyArguments(Map map, int portNumber) {

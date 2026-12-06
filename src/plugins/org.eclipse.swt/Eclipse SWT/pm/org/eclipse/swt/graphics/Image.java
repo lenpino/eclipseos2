@@ -1399,7 +1399,7 @@ static int[] init(Device device, Image image, ImageData i) {
 		ImageData img = new ImageData(i.width, i.height, 4, i.palette);
 		ImageData.blit(ImageData.BLIT_SRC, i.data, i.depth, i.bytesPerLine, i.getByteOrder(), 
 			0, 0, i.width, i.height, null, null, null,
-			ImageData.ALPHA_OPAQUE, null, 0,
+			ImageData.ALPHA_OPAQUE, null, 0, 0, 0,
 			img.data, img.depth, img.bytesPerLine, i.getByteOrder(),
 			0, 0, img.width, img.height, null, null, null, 
 			false, false);
@@ -1437,7 +1437,7 @@ static int[] init(Device device, Image image, ImageData i) {
 			i.data, i.depth, i.bytesPerLine, i.getByteOrder(),
 			0, 0, i.width, i.height,
 			palette.redMask, palette.greenMask, palette.blueMask,
-			ImageData.ALPHA_OPAQUE, null, 0,
+			ImageData.ALPHA_OPAQUE, null, 0, 0, 0,
 			img.data, img.depth, img.bytesPerLine, ImageData.MSB_FIRST,
 			0, 0, img.width, img.height,
 			newPalette.redMask, newPalette.greenMask, newPalette.blueMask,

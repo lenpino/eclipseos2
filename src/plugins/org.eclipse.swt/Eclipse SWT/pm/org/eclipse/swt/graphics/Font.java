@@ -106,6 +106,24 @@ public Font(Device device, String name, int height, int style) {
 }
 
 /**
+ * Constructs a font from the first element of the font data list.
+ *
+ * @param device the device to create the font on
+ * @param fontData a non-empty list describing the font
+ * @exception IllegalArgumentException if the list is null or empty,
+ * or if the first element is null
+ * @see #Font(Device, FontData)
+ * @since 2.1
+ */
+public Font(Device device, FontData [] fontData) {
+	if (device == null) device = Device.getDevice();
+	if (device == null || fontData == null) SWT.error(SWT.ERROR_NULL_ARGUMENT);
+	if (fontData.length == 0) SWT.error(SWT.ERROR_INVALID_ARGUMENT);
+	init(device, fontData [0]);
+	if (device.tracking) device.new_Object(this);
+}
+
+/**
  * Disposes of the operating system resources associated with
  * the font. Applications must dispose of all fonts which
  * they allocate.

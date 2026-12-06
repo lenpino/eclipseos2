@@ -174,6 +174,7 @@ public class Display extends Device {
     static final int INFO_BACKGROUND = 0xFFFFE1;
     byte [] keyboard = new byte [256];
     boolean accelKeyHit, mnemonicKeyHit;
+    Control doubleClickSource;
 
     int hwndShell;
     /* System Fonts */
@@ -628,7 +629,8 @@ boolean filterMessage (QMSG qmsg) {
     if (msg == OS.WM_CHAR) {
         Control control = findControl (qmsg.hwnd);
         if (control != null) {
-            if (translateAccelerator (qmsg, control)) return true;
+            // PM translated the message in place. Dispatch its command.
+            if (translateAccelerator (qmsg, control)) return false;
             /*
             * F1 alone, when it goes down: the Help event, as Windows makes WM_HELP of it. PM does
             * not make a WM_HELP of a key that a program posts (2026-11-13), and may of a real one
@@ -1433,6 +1435,89 @@ void postEvent (Event event) {
 }
 
 /**
+ * Maps a point from one coordinate system to another. A null control
+ * denotes display coordinates.
+ *
+ * @param from the source control, or null for the display
+ * @param to the destination control, or null for the display
+ * @param point the point in source coordinates
+ * @return a new point in destination coordinates
+ *
+ * @exception IllegalArgumentException if the point is null or a control is disposed
+ * @exception SWTException if this display is disposed or called from the wrong thread
+ * @since 2.1.2
+ */
+public Point map (Control from, Control to, Point point) {
+    checkDevice ();
+    if (point == null) error (SWT.ERROR_NULL_ARGUMENT);
+    return map (from, to, point.x, point.y);
+}
+
+/**
+ * Maps a point from one coordinate system to another. A null control
+ * denotes display coordinates.
+ *
+ * @param from the source control, or null for the display
+ * @param to the destination control, or null for the display
+ * @param x the x coordinate in the source system
+ * @param y the y coordinate in the source system
+ * @return a new point in destination coordinates
+ *
+ * @exception IllegalArgumentException if a control is disposed
+ * @exception SWTException if this display is disposed or called from the wrong thread
+ * @since 2.1.2
+ */
+public Point map (Control from, Control to, int x, int y) {
+    checkDevice ();
+    if (from != null && from.isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
+    if (to != null && to.isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
+    if (from == to) return new Point (x, y);
+    Point point = from == null ? new Point (x, y) : from.toDisplay (x, y);
+    return to == null ? point : to.toControl (point.x, point.y);
+}
+
+/**
+ * Maps a rectangle from one coordinate system to another. A null
+ * control denotes display coordinates.
+ *
+ * @param from the source control, or null for the display
+ * @param to the destination control, or null for the display
+ * @param rectangle the rectangle in source coordinates
+ * @return a new rectangle in destination coordinates
+ *
+ * @exception IllegalArgumentException if the rectangle is null or a control is disposed
+ * @exception SWTException if this display is disposed or called from the wrong thread
+ * @since 2.1.2
+ */
+public Rectangle map (Control from, Control to, Rectangle rectangle) {
+    checkDevice ();
+    if (rectangle == null) error (SWT.ERROR_NULL_ARGUMENT);
+    return map (from, to, rectangle.x, rectangle.y, rectangle.width, rectangle.height);
+}
+
+/**
+ * Maps a rectangle from one coordinate system to another. A null
+ * control denotes display coordinates.
+ *
+ * @param from the source control, or null for the display
+ * @param to the destination control, or null for the display
+ * @param x the x coordinate in the source system
+ * @param y the y coordinate in the source system
+ * @param width the width of the rectangle
+ * @param height the height of the rectangle
+ * @return a new rectangle in destination coordinates
+ *
+ * @exception IllegalArgumentException if a control is disposed
+ * @exception SWTException if this display is disposed or called from the wrong thread
+ * @since 2.1.2
+ */
+public Rectangle map (Control from, Control to, int x, int y, int width, int height) {
+    // PM translates the SWT origin between windows. The extents do not change.
+    Point origin = map (from, to, x, y);
+    return new Rectangle (origin.x, origin.y, width, height);
+}
+
+/**
  * Reads an event from the operating system's event queue,
  * dispatches it appropriately, and returns <code>true</code>
  * if there is potentially more work to do, or <code>false</code>
@@ -1772,8 +1857,24 @@ void sendEvent (int eventType, Event event) {
 public void setCursorLocation (Point point) {
     checkDevice ();
     if (point == null) error (SWT.ERROR_NULL_ARGUMENT);
-    OS.WinSetPointerPos(OS.HWND_DESKTOP, point.x,
-        OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - 1 - point.y);
+    setCursorLocation (point.x, point.y);
+}
+
+/**
+ * Sets the location of the on-screen pointer relative to the top left corner
+ * of the screen.
+ *
+ * @param x the new x coordinate
+ * @param y the new y coordinate
+ *
+ * @exception SWTException if this display is disposed or called from the wrong thread
+ * @see #setCursorLocation(Point)
+ * @since 2.1
+ */
+public void setCursorLocation (int x, int y) {
+    checkDevice ();
+    OS.WinSetPointerPos (OS.HWND_DESKTOP, x,
+        OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - 1 - y);
 }
 
 /**

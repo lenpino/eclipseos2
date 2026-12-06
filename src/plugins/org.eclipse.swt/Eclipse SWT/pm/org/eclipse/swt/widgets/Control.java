@@ -2602,13 +2602,32 @@ void subclass () {
 public Point toControl (Point point) {
     checkWidget ();
     if (point == null) error (SWT.ERROR_NULL_ARGUMENT);
+    return toControl (point.x, point.y);
+}
+
+/**
+ * Converts a point from display coordinates to receiver coordinates.
+ *
+ * @param x the x coordinate to translate
+ * @param y the y coordinate to translate
+ * @return the translated point
+ *
+ * @exception SWTException <ul>
+ *    <li>ERROR_WIDGET_DISPOSED - if the receiver has been disposed</li>
+ *    <li>ERROR_THREAD_INVALID_ACCESS - if not called from the thread that created the receiver</li>
+ * </ul>
+ *
+ * @since 2.1
+ */
+public Point toControl (int x, int y) {
+    checkWidget ();
     /*
     * SWT coordinates grow downwards, while the PM ones, of the desktop
     * and of the window, grow upwards from the lower left corner.
     */
     int[] pnt = new int [] {0, 0};
-    pnt[0] = point.x;
-    pnt[1] = OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - 1 - point.y;
+    pnt[0] = x;
+    pnt[1] = OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - 1 - y;
     OS.WinMapWindowPoints (OS.HWND_DESKTOP, handle, pnt, 1);
     return new Point (pnt[0], getHeight () - 1 - pnt[1]);
 }
@@ -2632,10 +2651,29 @@ public Point toControl (Point point) {
 public Point toDisplay (Point point) {
     checkWidget ();
     if (point == null) error (SWT.ERROR_NULL_ARGUMENT);
+    return toDisplay (point.x, point.y);
+}
+
+/**
+ * Converts a point from receiver coordinates to display coordinates.
+ *
+ * @param x the x coordinate to translate
+ * @param y the y coordinate to translate
+ * @return the translated point
+ *
+ * @exception SWTException <ul>
+ *    <li>ERROR_WIDGET_DISPOSED - if the receiver has been disposed</li>
+ *    <li>ERROR_THREAD_INVALID_ACCESS - if not called from the thread that created the receiver</li>
+ * </ul>
+ *
+ * @since 2.1
+ */
+public Point toDisplay (int x, int y) {
+    checkWidget ();
     /* See toControl() about the direction of the y axis */
     int[] pnt = new int [] {0, 0};
-    pnt[0] = point.x;
-    pnt[1] = getHeight () - 1 - point.y;
+    pnt[0] = x;
+    pnt[1] = getHeight () - 1 - y;
     OS.WinMapWindowPoints (handle, OS.HWND_DESKTOP, pnt, 1);
     return new Point (pnt[0], OS.WinQuerySysValue (OS.HWND_DESKTOP, OS.SV_CYSCREEN) - 1 - pnt[1]);
 }
@@ -3408,6 +3446,13 @@ MRESULT WM_INITMENU (int mp1, int mp2) {
 }
 
 MRESULT WM_BUTTON1DBLCLK (int mp1, int mp2) {
+      Display display = getDisplay ();
+      // PM's default procedure forwards this message to the owner.
+      // Let PM continue that processing without posting duplicate SWT events.
+      Control previous = display.doubleClickSource;
+      for (Control source = previous; source != null; source = source.parent) {
+          if (source == this) return null;
+      }
       /*
       * Feature in OS/2. OS/2 sends the following
       * messages when the user double clicks the mouse:
@@ -3423,7 +3468,12 @@ MRESULT WM_BUTTON1DBLCLK (int mp1, int mp2) {
       */
       sendMouseEvent (SWT.MouseDown, 1, OS.WM_BUTTON1DOWN, mp1, mp2);
       sendMouseEvent (SWT.MouseDoubleClick, 1, OS.WM_BUTTON1DBLCLK, mp1, mp2);
-      return callMouseDownWindowProc (OS.WM_BUTTON1DBLCLK, mp1, mp2);
+      display.doubleClickSource = this;
+      try {
+          return callMouseDownWindowProc (OS.WM_BUTTON1DBLCLK, mp1, mp2);
+      } finally {
+          display.doubleClickSource = previous;
+      }
 }
 
 MRESULT WM_BUTTON2DBLCLK (int mp1, int mp2) {

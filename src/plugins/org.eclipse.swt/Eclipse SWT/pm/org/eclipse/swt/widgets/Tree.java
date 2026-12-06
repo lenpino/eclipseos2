@@ -567,6 +567,45 @@ public TreeItem [] getSelection () {
 	return array;
 }
 
+/**
+ * Returns the first item in the current vertical viewport, including a
+ * partially visible item. Returns null if no item is visible.
+ *
+ * @return the item at the top of the receiver
+ * @exception SWTException <ul>
+ *    <li>ERROR_WIDGET_DISPOSED - if the receiver has been disposed</li>
+ *    <li>ERROR_THREAD_INVALID_ACCESS - if not called from the thread that created the receiver</li>
+ * </ul>
+ * @see #setTopItem(TreeItem)
+ * @since 2.1
+ */
+public TreeItem getTopItem () {
+	checkWidget ();
+	if (firstChild (0) == 0) return null;
+	/* QUERYRECFROMRECT: cb, RECTL, fsSearch (PMSTDDLG.H). */
+	int queryRect = allocate (24);
+	try {
+		int rect = queryRect + 4;
+		if (!queryViewport (rect)) return null;
+		poke (queryRect, 24);
+		/*
+		 * Include rows whose label and icon are hidden by horizontal scrolling.
+		 * Leave room for PM to compute a signed width for the search rectangle.
+		 */
+		poke (rect, Integer.MIN_VALUE / 2);
+		poke (rect + 8, Integer.MAX_VALUE / 2);
+		poke (queryRect + 20, OS.CMA_PARTIAL);
+		return itemOf (send (OS.CM_QUERYRECORDFROMRECT, OS.CMA_FIRST, queryRect));
+	} finally {
+		OS.free (queryRect);
+	}
+}
+
+boolean queryViewport (int rect) {
+	return send (OS.CM_QUERYVIEWPORTRECT, rect, OS.CMA_WINDOW) != 0 &&
+		peek (rect + 12) > peek (rect + 4);
+}
+
 /* The selected items under a record, in the order of the tree */
 void collectSelected (int hParent, java.util.Vector result) {
 	for (int h = firstChild (hParent); h != 0; h = query (h, OS.CMA_NEXT)) {
@@ -781,6 +820,47 @@ public void setSelection (TreeItem [] items) {
 	showItem (selection [0]);
 	setCursor (selection [0]);
 	anchor = selection [0];
+}
+
+/**
+ * Scrolls the item to the top of the receiver as far as the scrollbar allows.
+ *
+ * @param item the item to show at the top
+ * @exception IllegalArgumentException <ul>
+ *    <li>ERROR_NULL_ARGUMENT - if the item is null</li>
+ *    <li>ERROR_INVALID_ARGUMENT - if the item has been disposed</li>
+ * </ul>
+ * @exception SWTException <ul>
+ *    <li>ERROR_WIDGET_DISPOSED - if the receiver has been disposed</li>
+ *    <li>ERROR_THREAD_INVALID_ACCESS - if not called from the thread that created the receiver</li>
+ * </ul>
+ * @see #getTopItem()
+ * @since 2.1
+ */
+public void setTopItem (TreeItem item) {
+	checkWidget ();
+	if (item == null) error (SWT.ERROR_NULL_ARGUMENT);
+	if (item.isDisposed ()) error (SWT.ERROR_INVALID_ARGUMENT);
+	if (item.parent != this) return;
+
+	expandAncestors (item);
+	Rectangle row = item.getRowBounds ();
+	if (row.height == 0) return;
+	int rect = allocate (16);
+	try {
+		if (!queryViewport (rect)) return;
+		int delta = row.y - (getHeight () - peek (rect + 12));
+		if (delta != 0) send (OS.CM_SCROLLWINDOW, OS.CMA_VERTICAL, delta);
+	} finally {
+		OS.free (rect);
+	}
+}
+
+void expandAncestors (TreeItem item) {
+	TreeItem parentItem = item.getParentItem ();
+	if (parentItem == null) return;
+	expandAncestors (parentItem);
+	if (!parentItem.getExpanded ()) parentItem.setExpanded (true);
 }
 
 /* Moves the cursor of the container (its selected record) without reporting it */

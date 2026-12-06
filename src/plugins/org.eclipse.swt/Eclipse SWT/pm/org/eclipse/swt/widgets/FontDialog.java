@@ -89,9 +89,20 @@ public FontDialog (Shell parent, int style) {
  * selected in the dialog, or null if none is available.
  * 
  * @return the FontData for the selected font, or null
+ * @deprecated use #getFontList()
  */
 public FontData getFontData() {
 	return fontData;
+}
+
+/**
+ * Returns the font data selected in the dialog, or null if none is available.
+ *
+ * @return the selected font data
+ * @since 2.1.1
+ */
+public FontData [] getFontList () {
+	return fontData == null ? null : new FontData [] {fontData};
 }
 
 /**
@@ -152,9 +163,21 @@ public FontData open () {
  * the platform choose one.
  * 
  * @param fontData the FontData to use initially, or null
+ * @deprecated use #setFontList(FontData[])
  */
 public void setFontData (FontData fontData) {
 	this.fontData = fontData;
+}
+
+/**
+ * Sets the font data used to initialize the dialog. A null or empty
+ * list lets the platform choose a font.
+ *
+ * @param fontData the font data to use initially, or null
+ * @since 2.1.1
+ */
+public void setFontList (FontData [] fontData) {
+	this.fontData = fontData == null || fontData.length == 0 ? null : fontData [0];
 }
 
 }

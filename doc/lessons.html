@@ -69,6 +69,543 @@ href="eclipseos2-xxe.css"
       discovery is a lower priority given the first timing.</li>
     </ul>
 
+    <h2 id="eclipse-version-upgrades">Eclipse version upgrades</h2>
+
+    <ol>
+      <li>Record the source and target releases and the commit of the working
+      OS/2 port. Keep each original source distribution in its own directory
+      and use a separate branch for the upgrade.</li>
+
+      <li>List the releases between the baseline and target in the
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/">Eclipse
+      drops archive</a>. Read each release's <em>New and Noteworthy</em>
+      where available, release notes, compatibility and migration sections,
+      and SWT build notes. Use the cumulative maintenance tables when an
+      individual readme is unavailable. Record the affected API or a
+      regression test before opening source trees. Use the
+      <a href="index.html">porting strategy</a>, build files, and tracked
+      plug-ins to select manifests, source roots, and package versions.
+      Check the archive listing before reading source files.</li>
+
+      <li>For each selected file, compare the old original with the new
+      original to isolate upstream changes. For platform-dependent SWT,
+      use Win32 in both releases. Then compare the old original with the
+      old OS/2 port to identify the local changes to carry forward. Use
+      <code>//@@OS2</code> markers in shared files as pointers and check the
+      actual differences. Start with a small sample and widen it when
+      compilation or a test identifies a dependency.</li>
+
+      <li>Check the SWT Java sources, JNI library, library name, and fragment
+      metadata together. Start on the VM with <kbd>ant.cmd compile</kbd>
+      against the target sources and a minimal SWT <code>Shell</code> test.
+      When packaging <kbd>swt.jar</kbd>, check the compiler output and
+      verify that the archive contains the expected classes.
+      Then bring up the Workbench in a fresh workspace before porting and
+      testing the debugger. Leo runs the interactive VM steps from the
+      existing desktop launcher.</li>
+
+      <li>Include keyboard and mouse input in the Workbench smoke test.
+      Create a Java project and class, save a change with <kbd>Ctrl+S</kbd>,
+      and verify it after reopening the file. Add a breakpoint with a
+      left double-click in the ruler and remove it with a second double-click.
+      Check the ruler context menu, step through a launch, terminate while
+      suspended, then relaunch and resume to completion. If a gesture fails,
+      use a small SWT probe to count delivered events on OS/2. Verify a
+      candidate against the same probe before updating the installed JAR,
+      retain a copy of that JAR, and repeat the gesture from the desktop.</li>
+
+      <li>Record the sources checked, changes that affect OS/2, and the
+      actual build and runtime results for each upgrade in this document.
+      Follow the <a href="#distribution-packaging">distribution packaging
+      procedure</a> when preparing a release ZIP.</li>
+    </ol>
+
+    <h3 id="eclipse-upgrade-201-to-213">Eclipse 2.0.1 to 2.1.3</h3>
+
+    <p>The OS/2 port baseline is commit
+    <kbd>0897908ffaaa7120dd40b09e2aeb6fcf957fdc80</kbd>.
+    <kbd>eclipse-2.0.1</kbd> preserves that baseline and
+    <kbd>eclipse-2.1.3</kbd> is the upgrade branch created from it.
+    The original source trees in the VM are kept under separate roots:
+    <kbd>X:\apps\dev\fuentes\eclipse2.0.1</kbd> for the old release and
+    <kbd>X:\apps\dev\fuentes\eclipse2.1.3</kbd> for the new release.</p>
+
+    <p>The 2.1.3 archive is <kbd>eclipse-sourceBuild-srcIncluded-2.1.3.zip</kbd>
+    (45,066,815 bytes, SHA-256
+    <code>a9e53db27d975eade2da1899a875c18fe344c7fbe968577ae40b9fff54b5e8eb</code>).
+    The ZIP integrity test passed on the host and the copy on the VM
+    matched the host file size. Leo confirmed that extraction in the target
+    directory finished. The first assessment used the
+    <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/index.html">official
+    2.1.3 source build ZIP</a> and the <a
+    href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/readme_eclipse_2_1_3.html">release
+    notes</a>.</p>
+
+    <ul>
+      <li>All seven upstream SWT Java source roots referenced by the current
+      PM build exist in the 2.1.3 archive. Of the 51 tracked Java files under
+      <kbd>Eclipse SWT/pm</kbd>, 49 have a corresponding path under
+      <kbd>Eclipse SWT/win32</kbd> in 2.1.3. This is a path check. The first
+      three-way comparison used the original Win32 2.0.1 copies of
+      <kbd>Display.java</kbd>, <kbd>Control.java</kbd>, and <kbd>Tree.java</kbd>
+      retrieved from the VM, the same files from the 2.1.3 source ZIP,
+      and the PM files from the baseline commit.</li>
+
+      <li>The SWT internal version is <kbd>2049</kbd> in the current PM
+      loader and <kbd>2136</kbd> in 2.1.3. The 2.1.3 Win32 source documents
+      <code>Control.toDisplay(int, int)</code> and
+      <code>Tree.getTopItem()</code> as new in 2.1, and
+      <code>Display.map(...)</code> as new in 2.1.2. The current PM classes
+      lack those signatures. Check keyboard events and editor shortcuts
+      early because 2.1 clarified the treatment of modifiers in
+      <code>Event.character</code>.</li>
+
+      <li><kbd>boot.jar</kbd> and <kbd>startup.jar</kbd> are still present.
+      Eclipse 2.1 split the UI into several plug-ins. The upstream JFace
+      font resources are now in <kbd>org.eclipse.jface</kbd>, so review the
+      packaging of the OS/2 font resource currently under
+      <kbd>org.eclipse.ui</kbd>. Use a fresh workspace for 2.1.3 because
+      Eclipse 2.0 cannot reopen a workspace upgraded by 2.1.</li>
+
+      <li>The SDK 2.1.3 ships <kbd>org.eclipse.jdt.launching</kbd> at version
+      <kbd>2.1.1</kbd> and <kbd>org.eclipse.jdt.debug</kbd> at
+      <kbd>2.1.2</kbd>. Use the plug-in versions from the SDK when building
+      and staging the debugger.</li>
+    </ul>
+
+    <h4 id="eclipse-213-swt-first-comparison">First SWT comparison</h4>
+
+    <ol>
+      <li><strong>Display and Control coordinates.</strong> Win32 2.1 added
+      the integer overloads of <code>Control.toDisplay</code>,
+      <code>Control.toControl</code>, and <code>Display.setCursorLocation</code>.
+      Win32 2.1.2 added four <code>Display.map</code> overloads for points
+      and rectangles. The 2.1.3 <kbd>CCombo.java</kbd> uses the rectangle
+      overload at line 351 to position the popup below the combo. The
+      PM build takes this class from the upstream SWT Custom Widgets
+      source root and lists it in <kbd>classes.inc</kbd>. This is a
+      compile-time dependency on the missing PM method. Implement the
+      coordinate API first, reusing the PM point conversions and keeping
+      the existing SWT coordinate convention. Check nested controls,
+      mapping to and from the display, and placement of the combo popup.
+      The native mapping API in IBM <kbd>PMWIN.H</kbd> at line 846 and
+      <kbd>PM2.txt</kbd> under <em>WinMapWindowPoints</em> takes window
+      handles and maps to or from the screen for <code>HWND_DESKTOP</code>.</li>
+
+      <li><strong>Keyboard and dispatch.</strong> Win32 2.1.3 adds SWT event
+      filters, redraws queued menu bars and popups before dispatch, and
+      resets its cached key state when an accelerator, mnemonic, or
+      traversal consumes the message. <code>Control</code> changes focus
+      restoration and traversal and reworks Win32 deferred window
+      positioning. PM already has its own message loop and
+      <code>WM_CHAR</code> translation. Compare observable behavior before
+      changing either. Use Ctrl+A, Tab, Shift+Tab, and editor shortcuts as
+      early checks. The 2.1 release notes specify that the character in
+      Ctrl+A reflects the modifier and has value 1.</li>
+
+      <li><strong>Tree scrolling.</strong> Win32 2.1 adds
+      <code>getTopItem()</code> and <code>setTopItem(TreeItem)</code>.
+      Win32 2.1.3 also checks item visibility before scrolling and handles
+      a viewport shorter than one item. PM's existing
+      <code>showItem</code> expands ancestors and scrolls enough to show
+      the item. The new top-item methods need to position or report the
+      viewport independently of selection. Reuse the native container
+      path and verify scrolling with already visible, partly visible,
+      and collapsed items. IBM <kbd>PMSTDDLG.H</kbd> at lines 1357 and
+      1606 and <kbd>PM3.txt</kbd> under <em>CM_SCROLLWINDOW</em> document
+      the vertical scroll message and its pixel increment.</li>
+    </ol>
+
+    <p>The first implementation slice is the coordinate API needed by
+    <code>CCombo</code>. Compile against 2.1.3 on OS/2, then check a minimal
+    <code>Shell</code> with a <code>CCombo</code> inside a nested control.
+    The PM implementation reuses the existing control/display conversions.
+    IBM <kbd>PMWIN.H</kbd> line 846 declares <code>WinMapWindowPoints</code>
+    and the IBM Presentation Manager Programming Reference,
+    <em>WinMapWindowPoints</em>, documents mapping to and from the desktop.
+    <kbd>SWT043_01</kbd> checks the mapped coordinates and exposes the
+    nested combo for a drop-down placement and selection test.</p>
+
+    <p>The first OS/2 VM build with IBM Java 1.3.1 SR10 and Ant 1.5.4
+    found 20 errors after the coordinate changes. The local
+    <code>Image</code> and <code>GC</code> calls needed the new alpha
+    origin arguments of the shared <code>ImageData.blit</code>. These calls
+    use <code>ALPHA_OPAQUE</code>, so they pass a zero alpha origin.
+    The 2.1.3 <code>StyledText</code> also required the
+    <code>Font(Device, FontData[])</code> constructor, the styled
+    <code>GC</code> constructor and <code>getStyle()</code>, and the
+    2.1.3 interface of the emulated <code>BidiUtil</code>. Follow the
+    upstream emulated behavior for unsupported bidirectional operations.
+    The <code>FontDialog</code> list accessors reuse its existing selection
+    code. No native code was required for these Java changes.</p>
+
+    <p>After those changes, a clean <kbd>ant.cmd compile</kbd> against the
+    2.1.3 sources in an isolated VM directory compiled 278 SWT sources
+    and 86 test sources. Ant warned that some source timestamps were ahead
+    of the guest clock. The clean build used a fresh class directory.</p>
+
+    <p>The VM ran the automatic part of <kbd>SWT043_01</kbd> with a
+    three-second close timer. It reported <samp>Coordinate mapping checks
+    passed</samp> and <samp>Testcase PASSED OK</samp>. Manual checks remain
+    for popup placement and width, selection, and the Space key on the
+    read-only combo. Workbench acceptance uses the Eclipse desktop icon.</p>
+
+    <p>The VM also built <kbd>swt.jar</kbd> from 278 SWT sources. The
+    compiler reported no errors, and <kbd>unzip -tq</kbd> verified the
+    archive. The JAR is staged in the isolated build directory.</p>
+
+    <p>The first interactive VM test reported that the arrow did not
+    open the CCombo list. CCombo tests <code>popup.getVisible()</code>
+    before toggling it. PM initially sets <kbd>WS_VISIBLE</kbd> on the
+    client, while <code>Decorations.setVisible</code> shows and hides
+    the frame. <code>Decorations.getVisible</code> now reads the frame's
+    style using <kbd>QWL_STYLE</kbd>. IBM <kbd>PMWIN.H</kbd> declares
+    those style and query definitions at lines 280, 781, and 802.
+    The IBM Presentation Manager Programming Reference,
+    <em>WinShowWindow</em> and <em>WinQueryWindowULong</em>, documents
+    the window visibility operation and style query.</p>
+
+    <p>The updated VM test passed after sending an SWT selection event
+    to the CCombo arrow button and checking the real popup visibility.
+    A physical mouse click and the appearance of the popup remain
+    interactive checks.</p>
+
+    <p>The SWT 2.1.3 CCombo list omits <kbd>SWT.BORDER</kbd> and the
+    popup shell uses <kbd>SWT.NO_TRIM</kbd>. Its paint handler draws a
+    single outline around the list. The visibility fix keeps those
+    upstream styling choices.</p>
+
+    <p>The next interactive VM run confirmed the arrow opened the popup.
+    It also showed a startup flash, a clipped third label, and selection
+    remaining on the first item. The flash came from the test opening and
+    closing the list. That check now runs only in unattended mode. A VM
+    probe measured a 148-pixel list against a preferred width of 317 pixels
+    after the items were loaded. The PM CCombo sizes the list from its
+    current contents on each opening. Its source is based on the 2.1.3
+    common implementation and is selected only for the PM build.</p>
+
+    <p>The CCombo list requests SWT single selection and a vertical
+    scrollbar. The PM <code>Scrollable</code> style builder supplied
+    <kbd>SBS_VERT</kbd>, which has the same numeric value as
+    <kbd>LS_MULTIPLESEL</kbd> (<kbd>PMWIN.H</kbd> lines 2218 and 2609).
+    <code>List</code> now clears the scrollbar-class bit before applying
+    the list-box selection styles. The IBM Presentation Manager Programming
+    Reference, <em>LM_SELECTITEM</em> and <em>LM_QUERYSELECTION</em>, describes
+    single and multiple selection behavior.</p>
+
+    <p>The updated <kbd>SWT043_01</kbd> passed on the VM. It loads the
+    long label after setting the combo bounds, checks the list's measured
+    width, sends PM button messages for the third row, and checks that
+    the popup closes and the combo keeps that row's index and text.</p>
+
+    <p>Leo confirmed the corrected interactive test in the VM, including
+    selection of the long item and keyboard behavior. He observed the
+    wider popup while choosing the long item and the original combo
+    width after closing it. The test assigns a fixed width to the combo.
+    CCombo sizes the popup independently from the current list contents
+    and leaves the combo bounds in place.</p>
+
+    <h4 id="eclipse-213-tree-top-item">Tree viewport compatibility</h4>
+
+    <p>PM now provides SWT 2.1's <code>Tree.getTopItem()</code> and
+    <code>Tree.setTopItem(TreeItem)</code>. The upstream 2.1.3 Win32
+    implementation uses the first-visible item selector. The GTK port
+    expands the ancestors before scrolling to the selected row. The
+    PM implementation expands ancestors and aligns the requested row
+    with the native viewport, subject to the container's scroll limits.
+    It preserves the selection and emits no selection or expansion event.</p>
+
+    <p>IBM <kbd>PM3.txt</kbd> describes <em>CM_QUERYVIEWPORTRECT</em>,
+    <em>CM_QUERYRECORDFROMRECT</em> and <em>CM_SCROLLWINDOW</em>.
+    <kbd>PM4.txt</kbd> describes the <em>QUERYRECFROMRECT</em> fields
+    and partial matching. The header defines the messages in
+    <kbd>PMSTDDLG.H:1352</kbd>, <kbd>PMSTDDLG.H:1354</kbd> and
+    <kbd>PMSTDDLG.H:1357</kbd>, the structure at <kbd>PMSTDDLG.H:1452</kbd>,
+    and <kbd>CMA_PARTIAL</kbd> at <kbd>PMSTDDLG.H:1609</kbd>.
+    A VM probe showed that the visible horizontal bounds can exclude
+    the text and icon of a vertically visible row. The top-item query
+    uses the viewport's vertical bounds and searches across the full
+    horizontal range of the tree.</p>
+
+    <p><kbd>SWT011_01</kbd> ran 141 checks on the OS/2 VM. The new
+    cases cover an empty tree, a partly visible first row, both scroll
+    directions, horizontal scrolling, nested collapsed ancestors, the
+    scrollbar limit, unchanged selection, invalid arguments and a
+    viewport shorter than one row. The installation used by the desktop
+    launcher now has the new Tree and OS classes. The 2.1.3 preview
+    archive approved earlier predates these Java changes.</p>
+
+    <h4 id="eclipse-213-release-notes">SWT findings from the release notes</h4>
+
+    <p>These are upstream changes and candidate checks for the PM port.
+    Runtime results on OS/2 are pending.</p>
+
+    <ul>
+      <li><strong>2.0.1 baseline (2002-08-29).</strong> Preserve the behavior
+      of the emulated CoolBar when wrapping rows and removing items, and
+      check that CCombo accommodates wider list items (21829). These
+      changes are already in the 2.0.1 stream.
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.0.1-200208291828/readme_eclipse.html">Release
+      notes</a> and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.0.2-200211071448/buildnotes/buildnotes_swt.html">SWT
+      build notes, 2.0.1 stream</a>.</li>
+
+      <li><strong>2.0.2 (2002-11-07).</strong> Check rendered characters
+      in <code>GC.drawString</code>, including the euro sign where the
+      font and encoding support it (24693), invalid names in
+      <code>FileDialog</code> (24869), and Package Explorer drag and drop
+      within the port's supported scope (24542).
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.0.2-200211071448/readme_eclipse.html">Release
+      notes</a> and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.0.2-200211071448/buildnotes/buildnotes_swt.html">SWT
+      build notes</a>.</li>
+
+      <li><strong>2.1 (2003-03-27).</strong> Verify <code>Event.character</code>
+      with modifiers (33592), <code>SWT.MOD1</code> shortcuts in StyledText
+      (27099), and Tab, Shift+Tab, mnemonics, and Workbench key bindings.
+      Check <code>Tree.getTopItem</code> and <code>setTopItem</code> (24333)
+      independently of selection. The new drag-and-drop contract rejects
+      duplicate adapters of the same kind on a widget with <code>SWTError</code>
+      (35214). The current PM adapter constructors have no duplicate guard.
+      Exercise the new editor rulers and annotations, and verify that
+      editing and saving a file preserves its encoding.
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/whats-new-all.html">New
+      and Noteworthy</a>,
+      <a href="https://download.eclipse.org/oomph/archive/website/www.eclipse.org-eclipse/development/readme_eclipse_2_1.html">release
+      notes</a>, and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/buildnotes/buildnotes_swt.html">SWT
+      build notes</a>.</li>
+
+      <li><strong>2.1.1 (2003-06-27).</strong> Add the
+      <code>FontDialog</code> array API to the Workbench integration
+      checklist (33316). In the 2.1.3 source archive,
+      <code>org.eclipse.ui.workbench</code>'s <kbd>FontPreferencePage.java</kbd>
+      uses <code>setFontList(FontData[])</code> at line 296 and
+      <code>getFontList()</code> at line 298. The PM class currently has
+      <code>setFontData</code> and <code>getFontData</code> only.
+      Also verify CoolBar wrapping (20988), wizard repaint on opening
+      (38213), and non-ASCII keyboard input in the editor.
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/readme_eclipse_2_1_3.html">Release
+      notes, 2.1.1 maintenance table</a> and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.1-200306271545/buildnotes/buildnotes_swt.html">SWT
+      build notes</a>.</li>
+
+      <li><strong>2.1.2 (2003-11-03).</strong> The Win32 API declares
+      <code>Display.map</code> since 2.1.2 and the shared 2.1.3
+      <kbd>CCombo.java</kbd> calls it at line 351. Test the nested
+      CCombo popup first. The maintenance notes also cover RTL popup
+      placement and orientation (29783, 37479), StyledText orientation
+      (30434, 37608), and <code>Text</code>/<code>Combo.setOrientation</code>
+      (43125). Review those APIs where common code calls them and treat
+      mirrored layout as a separate capability from the current PM
+      coordinate mapping.
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.2-200311030802/readme_eclipse_2_1_2.html.htm">Release
+      notes</a> and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/buildnotes/buildnotes_swt.html">SWT
+      build notes, 2.1.2 entries</a>.</li>
+
+      <li><strong>2.1.3 (2004-03-10).</strong> Check Space on a focused
+      read-only combo (53837), toolbar sizing after a font change (38643),
+      focus changes with custom fonts (53832), tree refresh and disposal
+      (39443, 53419), and scrollbars after relayout (45845). In the
+      Workbench, open file associations and the external-editor chooser
+      (53570) and test accelerators immediately after switching pages
+      (37612). GTK and KDE clipboard issue 44063 is a reason to exercise
+      copy and paste through the PM clipboard. That fix is GTK-specific.
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/readme_eclipse_2_1_3.html">Release
+      notes</a> and
+      <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/buildnotes/buildnotes_swt.html">SWT
+      build notes</a>.</li>
+    </ul>
+
+    <h4 id="eclipse-213-first-workbench">First Workbench integration</h4>
+
+    <p>The isolated installation uses the archived
+    <a href="https://archive.eclipse.org/eclipse/downloads/drops/R-2.1.3-200403101828/">Eclipse
+    SDK 2.1.3</a> binary distribution. The Win32 SDK ZIP matched
+    the published MD5 <code>3c6510ddae331fea4cde4601fd0f8252</code>
+    and passed the ZIP integrity check. The staged installation keeps
+    the released <kbd>boot.jar</kbd> and <kbd>startup.jar</kbd>. For
+    the first start, IBM Java runs <code>org.eclipse.core.launcher.Main</code>
+    with <kbd>-os os2 -ws pm -arch x86 -nosplash</kbd> and a separate
+    workspace. The 2.1.3 <code>InternalBootLoader</code> accepts
+    those three platform values from the command line.</p>
+
+    <p>Install the PM fragment as <kbd>org.eclipse.swt.pm_2.1.3</kbd>.
+    Its manifest targets <kbd>org.eclipse.swt</kbd> 2.1.3 and its
+    <kbd>ws/pm/swt.jar</kbd> uses the existing <kbd>swtp2049.dll</kbd>
+    JNI library under <kbd>os/os2/x86</kbd>. The OS/2 font properties
+    go in the 2.1.3 <kbd>jface.jar</kbd> at the resource path used by
+    <code>FontRegistry</code>. The SDK's Windows launcher and SWT
+    fragment are omitted from the isolated VM copy.</p>
+
+    <p>The first attempt to stage the SWT archive found a resource-only
+    JAR. The production compiler had omitted the shared
+    <code>StyledTextPrintOptions</code> dependency and emitted eleven
+    errors while Ant continued after the failed <code>javac</code>.
+    The PM build now includes that class explicitly and fails on compiler
+    errors. The corrected build compiled 279 sources. The installed JAR
+    passed ZIP integrity and contains <code>Display</code>,
+    <code>CCombo</code> and <code>StyledTextPrintOptions</code>.</p>
+
+    <p>On its first start in a new workspace, the SDK initialized the
+    platform configuration and returned code 23
+    (<code>IPlatformRunnable.EXIT_RESTART</code>). A second run with the
+    same workspace opened the Welcome page on the VM. The
+    <kbd>eclipse213.cmd</kbd> launcher retries once on that return code.
+    The VM also opened the Welcome page with that launcher and its
+    dedicated <kbd>workspace</kbd>. The existing Eclipse desktop object
+    was retargeted with <code>SysSetObjectData</code>, documented by IBM
+    in the Workplace Shell Programming Guide. The desktop icon launch
+    and the Workbench UI acceptance remain to be checked by Leo.</p>
+
+    <p>During interactive testing, the Resource Navigator reported
+    <code>UnsatisfiedLinkError: PrfQueryProfileData</code> while resolving
+    file icons. The tracked DLL lacked that JNI export. The older
+    VM build supplied it and passed <kbd>SWT042_01</kbd>, but the isolated
+    font test still aborted at <kbd>EIP=00000000</kbd> after accepting
+    the native font dialog and before <code>FontDialog.open()</code>
+    returned. A clean VisualAge build from the branch's native sources
+    passed the same font test. It returned a font, constructed an SWT
+    <code>Font</code> from the returned list, and drew a <code>StyledText</code>
+    with it. This comparison establishes a difference between DLL builds.
+    It does not isolate the native fault to a particular C statement.</p>
+
+    <p>The verified DLL is installed in Eclipse 2.1.3 and in both tracked
+    DLL locations. It exports <code>PrfQueryProfileData</code>, and
+    <kbd>SWT042_01</kbd> passed again with the installed JAR and DLL.
+    The Workbench registry contains the Java Project, Package and Class
+    wizards and the Java perspective. Upstream
+    <kbd>ResourcePerspective.java</kbd> registers folder and file shortcuts
+    only. <kbd>JavaPerspectiveFactory.java</kbd> adds the Java wizard
+    shortcuts. In the VM, <kbd>File &gt; New &gt; Other</kbd> showed the
+    category tree on the left and an initially empty pane on the right.
+    Selecting Java populated the right pane with Java Project, Package,
+    Class, Interface, Scrapbook Page and Source Folder. Leo confirmed
+    that changing Text Font in the Workbench worked.</p>
+
+    <h4 id="eclipse-213-java-debugger">Java debugger</h4>
+
+    <p>Build <kbd>launching.jar</kbd> over the original
+    <kbd>org.eclipse.jdt.launching_2.1.1/launching.jar</kbd> from SDK 2.1.3.
+    Its <code>StandardVMDebugger</code> accepts the JDI connection on a
+    worker and monitors cancellation and debuggee exit. The port keeps that
+    sequence and carries over the two changes from <kbd>92237f2</kbd>.
+    It selects <kbd>dtsock</kbd> on OS/2 when the selected VM contains
+    <kbd>bin/dtsock.dll</kbd> or <kbd>jre/bin/dtsock.dll</kbd>, and terminates
+    that local debuggee through its process on a worker. The 2.0.1 VM log
+    showed transport initialization failing with <kbd>dt_socket</kbd>
+    and return code 509. The new launcher obtains the VM path from
+    <code>IVMInstall.getInstallLocation()</code>.</p>
+
+    <p>The host build of <kbd>launching.jar</kbd> used the SDK 2.1.3 Ant
+    and JDT compiler with the IBM Java 1.3.1 runtime classes. The five
+    debugger classes are readable by Java 1.3. A host test invoked the
+    transport selector from the packaged JAR with simulated platform
+    and VM layouts. It returned <kbd>dtsock</kbd> for both IBM VM DLL
+    locations and <kbd>dt_socket</kbd> for the fallback paths. The ported
+    JAR was installed in the VM and the five debugger class CRCs matched
+    the staged JAR. Leo confirmed that Java debugging worked. He set the
+    breakpoint through the ruler context menu and reported that
+    <kbd>Ctrl+S</kbd> did not save the Java editor. He also saw repeated
+    painting in the main menu and Debug tree as the views opened.</p>
+
+    <h5 id="eclipse-213-breakpoint-ruler">Breakpoint ruler</h5>
+
+    <p>The SDK's Java debug plug-in binds the breakpoint action to
+    <code>RulerDoubleClick</code>. <code>AbstractTextEditor</code> invokes
+    it on a left double-click in the vertical ruler. The context menu
+    invokes the same action through its own contribution. Leo confirmed
+    that a left double-click in the ruler still failed. An isolated
+    probe on the OS/2 VM found that one posted double-click on a child
+    canvas produced a SWT double-click on both the child and parent.
+    The IBM <kbd>PM3.txt</kbd> <em>WM_BUTTON1DBLCLK - Default
+    Processing</em> topic documents that PM forwards the message to
+    the owner (<kbd>PMWIN.H:1325</kbd>). JFace
+    <code>CompositeRulerCanvas</code> registers the same mouse
+    listener with the ruler and its columns, which can toggle the
+    breakpoint twice. SWT keeps the native forwarding and skips
+    the duplicate SWT events while processing that message. After the
+    fix, the child received one double-click and the parent received
+    none. A direct double-click on the parent still delivered one event.
+    The installed SWT JAR passed its integrity check and Leo confirmed
+    that the double-click toggles a breakpoint in the Java editor on the
+    OS/2 VM.</p>
+
+    <h5 id="eclipse-213-keyboard-accelerators">Keyboard accelerators</h5>
+
+    <p>The Workbench routes keyboard bindings through
+    <code>AcceleratorMenu.setAccelerators()</code> and SWT
+    <code>MenuItem.setAccelerator()</code>. The PM port emitted
+    <code>AF_VIRTUALKEY</code> even for character keys without a virtual-key
+    mapping. The port now uses <code>AF_CHAR</code> for character keys
+    and retains <code>AF_VIRTUALKEY</code> for mapped keys such as
+    <kbd>F6</kbd> (<kbd>PMWIN.H:3491</kbd> and <kbd>PMWIN.H:3492</kbd>,
+    IBM <kbd>PM4.txt</kbd> <em>Accelerator-Item Styles</em>). Leo
+    retested the character entry alone in Eclipse and Ctrl+S still failed.</p>
+
+    <p>An isolated SWT probe on OS/2 found that PM recognized the
+    uppercase character entry but did not match the lowercase
+    <kbd>s</kbd>. It also found that a match changed the queued
+    message from <code>WM_CHAR</code> to <code>WM_COMMAND</code>, but
+    SWT did not deliver a Selection event. IBM <kbd>PM2.txt</kbd>,
+    <em>WinTranslateAccel - Remarks</em>, specifies that the function
+    modifies the queued message on a match (<kbd>PMWIN.H:3527</kbd>).
+    The follow-up retries a modified ASCII letter with the other case
+    after an unmatched Ctrl or Alt keydown, and dispatches the translated
+    message. The original character is restored for an unmatched
+    shortcut. The isolated VM probe then delivered exactly one menu
+    selection for Ctrl+S with either case and for F6. Plain <kbd>s</kbd>
+    still reached the control. The updated JAR was installed with
+    matching class CRCs. Leo then confirmed that Ctrl+S saves from
+    the Java editor in Eclipse 2.1.3 on the OS/2 VM.</p>
+
+    <h5 id="eclipse-213-debug-repainting">Perspective repainting</h5>
+
+    <p>Measured on the OS/2 VM in an instrumented copy of Eclipse 2.1.3
+    with two fresh workspaces and a maximized window. An early-startup
+    plug-in opened Java, then alternated between Java and Debug. One
+    session had no debuggee. The other connected to a sleeping Java
+    program before the first perspective change, and the Debug tree
+    showed one launch. The user's installation and workspace were
+    outside the test. The synchronous times measure
+    <code>WorkbenchPage.setPerspective()</code> on the guest clock.
+    Paint counts include the following 1.2-second timer interval and
+    cover <code>WM_PAINT</code> delivered to the Debug tree control
+    (<kbd>PMWIN.H:947</kbd> and IBM <kbd>PM2.txt</kbd>
+    <em>WinInvalidateRect - Remarks</em>).</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Debug perspective</th>
+          <th>Samples</th>
+          <th>Synchronous change</th>
+          <th>Tree paints per change</th>
+          <th>Time in tree paint handlers per change</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>First, empty tree</td><td>1</td><td>398 ms</td><td>1</td><td>23 ms</td></tr>
+        <tr><td>Return, empty tree</td><td>4</td><td>100&#8211;119 ms</td><td>1</td><td>8&#8211;19 ms</td></tr>
+        <tr><td>First, one launch</td><td>1</td><td>414 ms</td><td>2</td><td>46 ms</td></tr>
+        <tr><td>Return, one launch</td><td>4</td><td>117&#8211;139 ms</td><td>2</td><td>46&#8211;56 ms</td></tr>
+      </tbody>
+    </table>
+
+    <p>Each change rebuilt the Workbench's accelerator submenu once
+    (43 entries for Debug, 39 for Java) and rebuilt the SWT accelerator
+    table once. Each operation took 0&#8211;2 ms as measured on the
+    guest clock. The queue probe saw no <code>WM_PAINT</code> for the
+    main menu. This counter omits synchronous native draws and does
+    not measure the total time to render the menu.</p>
+
+    <p>The test isolates perspective activation with and without an
+    attached VM. It does not measure the automatic switch triggered by
+    a breakpoint or rendering on physical hardware. The larger first
+    activation cost also occurred with an empty Debug tree. The measured
+    workloads do not justify changing repaint behavior before packaging.</p>
+
     <h2 id="distribution-packaging">Packaging the Eclipse distribution</h2>
 
     <ol>
@@ -135,6 +672,67 @@ dllrname SWTP2049.DLL CPPRMI40=ECLPMI40</pre>
     release</a> was updated with this package on 2026-12-04. The ZIP is
     43,481,069 bytes and its SHA-256 is
     <code>fff2741108c0e7474b2e142e912b005b9e03fe7c875fb7b1eea59685285555e1</code>.</p>
+
+    <h3 id="eclipse-213-package-candidate">Eclipse 2.1.3 package candidate</h3>
+
+    <p>The internal preview starts from the archived Eclipse SDK 2.1.3
+    ZIP (SHA-256
+    <code>1c5673e66d1dc18f773b1c5d1a04bda173d1a04aa8d54ee19272ceb4e44059b2</code>).
+    It keeps the original Java bootstrap and the platform-neutral SDK
+    files, removes the Win32 launcher and Win32 plug-ins and features,
+    and includes the PM fragment and the tested SWT, JFace and JDT
+    launching JARs. The release <kbd>eclipse.cmd</kbd> uses IBM Java
+    directly, starts with <kbd>-nosplash</kbd>, and keeps the workspace
+    under its own extraction directory. The development launcher remains
+    separate.</p>
+
+    <p>IBM <kbd>DLLRNAME.EXE</kbd> renamed a copy of the VisualAge
+    runtime and rewrote the import in the current <kbd>swtp2049.dll</kbd>.
+    The tool returned zero after emitting the same missing message-file
+    notices seen for 2.0.1. LX inspection confirmed the private module
+    identity <kbd>ECLPMI40</kbd>, resolved all 16 SWT references to it,
+    and verified that SWT's other imports and exports match the tracked
+    build. These are the only native binaries in the archive.</p>
+
+    <p>The verified preview is 64,412,117 bytes and its SHA-256 is
+    <code>611297c3f041ef99b6bf86e2b4bc6c458124fbb47d1922313b8a169527b6dc7a</code>.
+    The archive passed its integrity check, and the keyboard, double-click
+    and debugger class CRCs match the builds tested in the VM. The first
+    clean extraction caught an OS/2 directory lookup failure from the
+    trailing backslash in the launcher's path. After correcting the
+    directory lookup and extracting again, the launcher initialized a
+    fresh workspace and created its plug-in registry. Leo confirmed that
+    the Workbench looked correct when opened from this clean extraction.
+    He then passed all five functional checks in that installation:
+    creating a Java project and class, saving with <kbd>Ctrl+S</kbd>
+    and reopening the file, toggling the breakpoint with double-clicks
+    in the ruler, suspending at the breakpoint and stepping with
+    <kbd>F6</kbd>, and terminating while suspended before relaunching
+    and resuming with <kbd>F8</kbd> to normal completion.</p>
+
+    <h4 id="eclipse-213-clean-build">Clean release build</h4>
+
+    <p>A new VM build directory received a snapshot of the migration
+    branch without compiled SWT files. IBM Java 1.3.1 and Ant 1.5.4
+    compiled 279 SWT sources and 86 test sources. The JDT launching JAR
+    was rebuilt over the original SDK 2.1.3 plug-in JAR. VisualAge rebuilt
+    <kbd>swtp2049.dll</kbd>, and the resulting DLL matched both tracked
+    copies byte for byte. The SDK JFace JAR was rebuilt with the OS/2
+    font properties from the branch.</p>
+
+    <p>The rebuilt SWT JAR passed <kbd>SWT011_01</kbd> (141 checks),
+    <kbd>SWT042_01</kbd> (five file-backed program associations) and
+    <kbd>SWT043_01</kbd> (coordinate mapping and combo width and selection).
+    The new archive has the same members as the approved preview. The
+    three JARs were replaced, and the renamed SWT DLL and the private
+    runtime are byte-identical to the preview. LX inspection confirmed
+    that all 16 private-runtime references still resolve. The rebuilt
+    archive was extracted into a fresh VM directory for a separate
+    startup check. The five interactive editor and debugger checks
+    above apply to the earlier preview.</p>
+
+    <p>The release candidate is 64,411,947 bytes. Its SHA-256 is
+    <code>2319eb44ee3944ff274a5311e6cf8a75707f376b3cee8c6fcc36d8bea1003ea4</code>.</p>
 
     <h2>Defects found and fixed</h2>
 
