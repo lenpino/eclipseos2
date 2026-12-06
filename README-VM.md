@@ -49,9 +49,8 @@ variables de entorno `VM_HOST`, `VM_USER`, `VM_PASS`, `VM_SWT_DIR`).
   `no matching host key type found`). El 2026-11-10 la VM pasó a otra red:
   `172.20.10.11`.
 - En la sesión SSH `INCLUDE` y `LIB` salen vacíos; el entorno de compilación
-  se define en otro sitio. El toolkit de eCS está en `C:\ECSTK` (`h`, `lib`);
-  `X:\os2tk45` es una copia antigua (su `esplitter.h` no declara
-  `TBInitialize`). Ver `doc/swt.html#toolkit.notes`.
+  se define en el entorno de VisualAge que carga `build.cmd`.
+  Ver `doc/swt.html#toolkit.notes`.
 - `ant.cmd dll` no recompila si `swtp2049.dll` está al día respecto de las
   fuentes. Comprobar la fecha con `dir` y, para forzar, borrar `swt.obj` y
   `swtp2049.dll` (guardar antes una copia `.bak`).

@@ -401,15 +401,11 @@ href="eclipseos2-xxe.css"
 
     <h3><a name="toolkit.notes">Toolkit dependencies of the DLL</a></h3>
 
-    <p>The native library (<kbd>make_os2.icc</kbd>) uses headers and libraries
-    of the eComStation toolkit which are not part of this repository:
-    <kbd>esplitter.h</kbd> (the splitter used by <code>Sash</code>),
-    <kbd>etoolbar.h</kbd>, <kbd>progress.h</kbd>, <kbd>etoolbar.lib</kbd> and
-    <kbd>progress.lib</kbd>. They are found in <kbd>C:\ECSTK\h</kbd> and
-    <kbd>C:\ECSTK\lib</kbd>. <kbd>X:\os2tk45\h\esplitter.h</kbd> is an older
-    copy that does not declare <code>TBInitialize()</code> (nor
-    <code>SBS_2D</code>), so <kbd>C:\ECSTK\h</kbd> must come first in the
-    <kbd>INCLUDE</kbd> path.</p>
+    <p>The native build uses the IBM OS/2 Toolkit headers and the VisualAge
+    C++ runtime. The SWT source builds the <code>Sash</code> from the PM
+    window class registered by <code>Display</code>. Older binaries
+    that import <kbd>ETOOLBAR.DLL</kbd> still require the eCo Software
+    Runtime.</p>
 
     <p><kbd>ant.cmd dll</kbd> runs <kbd>vacbld</kbd>, which rebuilds only what
     is out of date: when <kbd>swtp2049.dll</kbd> is newer than the sources

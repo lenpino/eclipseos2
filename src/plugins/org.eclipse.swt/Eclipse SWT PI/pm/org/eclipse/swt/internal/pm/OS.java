@@ -143,8 +143,6 @@ public class OS {
 //    public static final int WC_PRISTDDLGLAST =  0xffff0057;
 //    public static final int WC_PUBSTDDLGFIRST = 0xffff0058;
 //    public static final int WC_PUBSTDDLGLAST =  0xffff005f;
-    /* Splitter del toolkit de eCS (esplitter.h); se registra con TBInitialize() */
-    public static final String WC_ER_SPLITTER = "er.splitter.class";
 
     /* Standard Window Styles */
     public static final int WS_VISIBLE =        0x80000000;
@@ -2233,125 +2231,6 @@ public class OS {
    public static final int HT_DISCARD                =  -2;
    public static final int HT_ERROR                  =  -3;
 
-  /**********************************************************************/
-   /* Progress Bar Control from eCO Soft                                         */
-  /**********************************************************************/
-
- /* Resource type for PNG inmage in the resource module
- * This type to be used to define sequences of the images
- * for progress animations
- */
-public static final int  RT_PNG     = 400;
-
-// Resource IDs of dialog frames
-public static final int ID_DLG_FRAME                    = 5000;
-public static final int ID_DLG_FRAME_NOMINBUTTON        = 5050;
-public static final int ID_DLG_NOFRAME                  = 5100;
-
-// Default IDs of the dialog controls
-public static final int ID_CAPTION_1            = 5201; // Caption 1
-public static final int ID_CAPTION_2           =  5202; // Caption 2
-public static final int ID_CAPTION_3            = 5203; // Caption 3
-public static final int ID_PROGRESS_BAR         = 5500; // Progress bar
-public static final int ID_PROGRESS_ICON        = 5501; // Progress icon
-
-public static final int ID_BUTTON_1                 = 3;
-public static final int ID_BUTTON_2                 = 4;
-public static final int ID_BUTTON_3                 = 5;
-public static final int ID_BUTTON_HELP              = 6;
-
-/* Constant to leave attributes unchanged. Used with prgSetuAttributes() call */
-public static final int LEAVE_AS_IS                             = -1;
-
-/* Constants, used to specify which caption is to be changed
- * in the progress dialog
- * Used with prgSetCaption() call
- */
-public static final int CAPTION_SET_TITLE                       = 0; // Progress dialog's title
-public static final int CAPTION_SET_DIALOG                      = 0; // Progress dialog
-public static final int CAPTION_SET_1                           = 1; // First (topmost) caption - top aligned
-public static final int CAPTION_SET_2                           = 2; // Second caption          - center aligned
-public static final int CAPTION_SET_3                           = 3; // Third caption           - bottom aligned
-public static final int CAPTION_SET_BUTTON                      = 4; // Cancel button
-public static final int CAPTION_SET_PROGRESS_BAR                = 5; // Progress Bar
-public static final int CAPTION_SET_PROGRESS_ICON               = 6; // Progress Icon
-public static final int CAPTION_SET_BUT_1                       = 7; // Ok button
-public static final int CAPTION_SET_BUT_2                       = 8; // Retry button
-public static final int CAPTION_SET_BUT_3                       = 4; // Cancel button
-public static final int CAPTION_SET_BUT_HELP                    = 9; // Ignore button
-
-/* Progress dialog creation flags
- * Used with prgShowDlg() call
- */
-public static final int PRS_SHOW                = 0x0001;  // Show dialog. If not set progress dialog window will not be shown during creation. It must be shown later with WinShowIndow() call.
-public static final int PRS_NOMINBUTTON  = 0x0004;  // No minimize button will appear on the titlebar. Progress dialog will not appear in the window list. This flag is ignored, if progress dialog have no frame (pszTitle = NULL in the PrgShowDlg() call).
-public static final int PRS_ICON                = 0x0008;  // Progress icon exists
-public static final int PRS_ICONPERCENT = 0x0010;  // Progress icon shows percentage. If this flag is not set, icon shows either looped animation or a single image.
-public static final int PRS_BAR         = 0x0020;  // Progress bar exists.
-public static final int PRS_IMAGE       = 0x0040;  // Progress bar displayed using a pair PNG images from the resource file. If PRS_BAR flag is not set, this flag is ignored.
-public static final int PRS_SEGMENTED   = 0x0080;  // Progress basr is segmented. If PRS_BAR flag is not set, this flag is ignored.
-                                                            // PRS_SEGMENTED and PRS_IMAGE are mutually exclusive.
-                                                            // If neither PRS_SEGMENTED nor PRS_IMAGE flag is not set, solid progress bar displayed.
-public static final int PRS_BUT_2      = 0x0100;   // 1st button present
-public static final int PRS_BUT_3      = 0x0200;   // 1st button present
-public static final int PRS_BUT_HELP   = 0x0400;   // Help button present
-public static final int PRS_DISMISS    = 0x1000;   // Dismiss dialog on a button click
-public static final int PRS_OWNLANGE   = 0x2000;   // Use own LANGE handle
-
-public static final int PRL_DISMISS     = 0x00000001;  // Dismiss dialog on a button click
-
-
-public static final int MB_BIGICON		= 0x00010000;      // "Big icon" flag
-public static final int MB_ANIMATED     = 0x00020000;  // "Animated" flag
-public static final int MB_COMMENT      = 0x00040000;  // "Comment" flag
-public static final int MB_OWNCAPTIONS  = 0x00080000;  // "Own captions" flag
-public static final int MB_OWNLANGE		= 0x00100000;  // "Own LANGE" flag
-public static final int MB_MINBUTTON	= 0x00200000;  // "Own LANGE" flag
-public static final int MB_NODEFBUTTON  = 0x00000300;      // No default button
-
-public static final int ID_ANIMATION    = 0xA1F2;  // Animation timer ID
-
-/* IDs of the button captions */
-public static final int LID_OK          = 0;
-public static final int LID_CANCEL      = 1;
-public static final int LID_YES         = 2;
-public static final int LID_NO          = 3;
-public static final int LID_ENTER       = 4;
-public static final int LID_ABORT       = 5;
-public static final int LID_RETRY       = 6;
-public static final int LID_IGNORE      = 7;
-public static final int LID_HELP        = 8;
-
-/* Constant for the resource IDs of the default image sequences
- * in the PROGRESS.DLL
- * Used with prgShowDlg() call
- */
-public static final int ID_PROGRESS_PNG_ICON_PERCENT    = 2000; // An image sequence, used to display icon with percentage. Minimum 2 images, maximum 101 image.
-public static final int ID_PROGRESS_PNG_ICON                    = 2100; // An image sequence used to display animated icon looop.
-public static final int ID_PROGRESS_PNG_ICON_STATIC     = 2111; // An image used to display one static icon.
-public static final int ID_PROGRESS_PNG_BAR             = 2500; // A pair of images, used to display graphical progress bar.
-
-public static final int IDP_ICON_ERROR_32               = 3000; // "Error" - "X" icon 32x32
-public static final int IDP_ICON_ERROR_40               = 3020; // "Error" - "X" icon 40x40
-public static final int IDP_ICON_ERROR_64               = 3040; // "Error" - "X" icon 64x64
-public static final int IDP_ICON_ERROR_80               = 3060; // "Error" - "X" icon 80x80
-
-public static final int IDP_ICON_INFO_32                = 3100; // "Information" - "i" icon 32x32
-public static final int IDP_ICON_INFO_40                = 3120; // "Information" - "i" icon 40x40
-public static final int IDP_ICON_INFO_64                = 3140; // "Information" - "i" icon 64x64
-public static final int IDP_ICON_INFO_80                = 3160; // "Information" - "i" icon 80x80
-
-public static final int IDP_ICON_QUERY_32               = 3200; // "Query" - "?" icon 32x32
-public static final int IDP_ICON_QUERY_40               = 3220; // "Query" - "?" icon 40x40
-public static final int IDP_ICON_QUERY_64               = 3240; // "Query" - "?" icon 64x64
-public static final int IDP_ICON_QUERY_80               = 3260; // "Query" - "?" icon 80x80
-
-public static final int IDP_ICON_WARNING_32             = 3300; // "Warning" - "!" icon 32x32
-public static final int IDP_ICON_WARNING_40             = 3320; // "Warning" - "!" icon 40x40
-public static final int IDP_ICON_WARNING_64             = 3340; // "Warning" - "!" icon 64x64
-public static final int IDP_ICON_WARNING_80             = 3360; // "Warning" - "!" icon 80x80
-
-
    public static final int SPTR_ARROW                  = 1;
    public static final int SPTR_TEXT                  = 2;
    public static final int SPTR_WAIT                  = 3;
@@ -2595,27 +2474,6 @@ public static final int IDP_ICON_WARNING_80             = 3360; // "Warning" - "
    public static final int CRA_EXPANDED              = 0x0080;
    public static final int CRA_COLLAPSED             = 0x0100;
    
- /* Splitter window style definitions. */
-  
-   public static final int SBS_VSPLIT          = 0x00000001;   /* Vertical splitter.             */
-   public static final int SBS_HSPLIT          = 0x00000002;   /* Horizontal splitter.           */
-   public static final int SBS_FIRSTFIXED    = 0x00000004;   /* First window with fixed size.  */
-   public static final int SBS_SECONDFIXED = 0x00000008;   /* Second window with fixed size. */
-   public static final int SBS_FIXED             = 0x0000000C;   /* Both fixed.                    */
-   public static final int SBS_2D                 = 0x00000010;   /* Draw a flat splitter bar.      */
-   
-/* Splitter messages. */
-
-   public static final int SBM_SETWINDOWS     =  ( WM_USER + 1 );
-   public static final int SBM_SETSPLITTERPOS  = ( WM_USER + 2 );
-   public static final int SBM_GETSPLITTERPOS  = ( WM_USER + 3 );
-   public static final int SBM_SETPOINTERS     = ( WM_USER + 4 );
-   public static final int SBM_SETFIXEDSIZE    = ( WM_USER + 5 );
-
-/* Control notification codes. */
-   public static final int SBN_POSITIONCHANGED  = 1;
-
-
 /* PM macros */
 
 public static final short SHORT1FROMMP (int mp) { return (short)mp; }
@@ -2680,7 +2538,6 @@ public static final native boolean DevQueryCaps (int hdc, int lStart, int lCount
 public static final native boolean WinAlarm (int hwndDeskTop, int flStyle);
 
 public static final native int WinInitialize (int flOptions);
-public static final native boolean TBInitialize ();
 public static final native boolean WinTerminate (int hab);
 public static final native int WinGetLastError (int hab);
 public static final native int WinCreateMsgQueue (int hab, int lQueuesize);
@@ -3009,10 +2866,5 @@ public static final native boolean GpiSetCharSet (int hps, int llcid);
 public static final native boolean GpiSetCharBox (int hps, int[] psizfxBox);
 public static final native boolean GpiQueryFontMetrics (int hps, int lMetricsLength, FONTMETRICS pfmMetrics);
 
-// Extended Controls eCo Toolkit
-public static final native int PrgShowDlg (int hwndParent, int hwndOwner, short fsFlags, int hmodResource, int ulIcon, int ulBar, short usId, PSZ pszTitle, PSZ pszButton1, PSZ pszCaption1, PSZ pszCaption2, PSZ pszCaption3);
-public static final native boolean PrgSetupAttributes(int hwndDlg, int  ulControlIndex, int[] pulForegroundColor, int[] pulBackgroundColor, PSZ pszFontNameSize, boolean flUpdate);
-public static final native int PrgSetPercentage(int hwndProgress, short usPercent);
-//public static final native boolean PrgSetupCaption(int hwndDlg, int  ulControlIndex, PSZ pszText, boolean flUpdate);
 }
 

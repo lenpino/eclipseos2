@@ -8,7 +8,7 @@ This repository contains the OS/2 launcher, SWT and platform changes, build file
 
 - An x86 OS/2 installation with Presentation Manager. The port has been tested on ArcaOS and eComStation.
 - IBM Java 1.3.1 for OS/2. Use the JRE's `java.exe`. Install the JDK if you also need IBM's Java development tools.
-- The [eCo Software Runtime](https://www.arcanoae.com/resources/downloadables/eco-runtime/). Install Base and then Win if they are missing. SWT uses `ETOOLBAR.DLL` and `PROGRESS.DLL`.
+- For the published Eclipse 2.0.1 ZIP, install Base and then Win from the [eCo Software Runtime](https://www.arcanoae.com/resources/downloadables/eco-runtime/) if they are missing. That ZIP uses `ETOOLBAR.DLL` and `PROGRESS.DLL`.
 - The IBM VisualAge C++ 4.0 runtime for OS/2. Make `CPPRMI40.DLL` available through `LIBPATH` or `BEGINLIBPATH` from your runtime installation.
 
 Install the runtimes separately. The Eclipse ZIP contains the SDK binaries, resources, and documentation.
@@ -33,4 +33,4 @@ Run `ant.cmd -Declipsedir.bin=X:/apps/dev/eclipse launching.jar` against an Ecli
 
 ## License
 
-See the [Common Public License 1.0](doc/cpl-v10.html) and the notices shipped with Eclipse. This program uses the eCo Software Runtime.
+See the [Common Public License 1.0](doc/cpl-v10.html) and the notices shipped with Eclipse.

@@ -10,25 +10,26 @@
  */
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.PaintEvent;
+import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
-import org.eclipse.swt.internal.pm.CLASSINFO;
 import org.eclipse.swt.internal.pm.OS;
 import org.eclipse.swt.internal.pm.PSZ;
+import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Sash;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
 /**
- *  Validates the Sash widget, which is backed by the eCS toolkit splitter
- *  class (esplitter.h, WC_ER_SPLITTER) registered through TBInitialize().
+ *  Validates the Sash widget backed by SWT's Presentation Manager window class.
  *
  *  The first part is automatic: any failed check throws an exception, so
  *  the testcase is reported as FAILED. The second part is interactive:
- *  drag the vertical sash and verify that both Text controls resize.
+ *  drag both sashes and verify that the adjacent Text controls resize.
  *
  *  To close the window automatically (for unattended runs) pass the system
  *  property swt.test.autoclose=<milliseconds> to the JVM.
@@ -38,7 +39,7 @@ public class SWT009_13 extends SWTTestCase {
 	static {
 		STEP = "013";
 		TEST = "09";
-		DESC = "Sash (esplitter)";
+		DESC = "Sash (Presentation Manager)";
 	}
 
 	Text left, right, bottom;
@@ -57,30 +58,21 @@ public class SWT009_13 extends SWTTestCase {
 		if (!ok) throw new RuntimeException("Check failed: " + what);
 	}
 
-	void checkClassRegistration() {
-		saySubObjective("Splitter window class is registered");
-		/* TBInitialize() must be idempotent: Sash already called it. */
-		check(OS.TBInitialize(), "TBInitialize() returns true (second call)");
-
-		CLASSINFO info = new CLASSINFO();
-		boolean found = OS.WinQueryClassInfo(OS.NULLHANDLE,
-				new PSZ(OS.WC_ER_SPLITTER), info);
-		check(found, "WinQueryClassInfo finds \"" + OS.WC_ER_SPLITTER + "\"");
-		check(info.pfnWindowProc != 0, "splitter window procedure is not null");
+	String windowClassName(int hwnd) {
+		PSZ buf = new PSZ(64);
+		int len = OS.WinQueryClassName(hwnd, 64, buf);
+		check(len > 0, "PM reports a window class");
+		String name = String.valueOf(buf);
+		int nul = name.indexOf('\0');
+		return nul < 0 ? name : name.substring(0, nul);
 	}
 
-	void checkSash(Sash sash, int orientation, String name) {
+	void checkSash(Sash sash, int orientation, String name, String swtClass) {
 		saySubObjective(name + " Sash");
 		check(sash.handle != 0, "native window created (handle != 0)");
 		check((sash.getStyle() & orientation) != 0, "style has the requested orientation");
-
-		PSZ buf = new PSZ(64);
-		int len = OS.WinQueryClassName(sash.handle, 64, buf);
-		String cls = String.valueOf(buf);
-		int nul = cls.indexOf('\0');
-		if (nul >= 0) cls = cls.substring(0, nul);
-		check(len > 0 && cls.equals(OS.WC_ER_SPLITTER),
-				"window class is \"" + OS.WC_ER_SPLITTER + "\" (got \"" + cls + "\")");
+		check(windowClassName(sash.handle).equals(swtClass),
+				"Sash uses the same PM window class as Composite");
 
 		Point size = sash.computeSize(SWT.DEFAULT, SWT.DEFAULT, false);
 		check(size.x > 0 && size.y > 0, "computeSize is positive: " + size);
@@ -99,8 +91,10 @@ public class SWT009_13 extends SWTTestCase {
 		Shell probe = new Shell(display, SWT.SHELL_TRIM);
 		probe.setSize(300, 200);
 		try {
-			checkSash(new Sash(probe, SWT.HORIZONTAL), SWT.HORIZONTAL, "Horizontal");
-			checkSash(new Sash(probe, SWT.VERTICAL), SWT.VERTICAL, "Vertical");
+			Composite composite = new Composite(probe, SWT.NONE);
+			String swtClass = windowClassName(composite.handle);
+			checkSash(new Sash(probe, SWT.HORIZONTAL), SWT.HORIZONTAL, "Horizontal", swtClass);
+			checkSash(new Sash(probe, SWT.VERTICAL), SWT.VERTICAL, "Vertical", swtClass);
 
 			saySubObjective("Dispose");
 			Sash s = new Sash(probe, SWT.VERTICAL);
@@ -111,32 +105,25 @@ public class SWT009_13 extends SWTTestCase {
 		}
 	}
 
-	void checkSelectionEvent() {
-		saySubObjective("Splitter position message (informational)");
+	void checkPaint() {
+		saySubObjective("SWT.Paint after resizing");
 		Shell probe = new Shell(display, SWT.SHELL_TRIM);
 		probe.setSize(300, 200);
 		try {
-			final int[] hits = new int[1];
-			final Rectangle[] got = new Rectangle[1];
-			Sash s = new Sash(probe, SWT.VERTICAL);
-			s.setBounds(100, 0, 4, 150);
-			s.addSelectionListener(new SelectionAdapter() {
-				public void widgetSelected(SelectionEvent e) {
-					hits[0]++;
-					got[0] = new Rectangle(e.x, e.y, e.width, e.height);
+			final int[] paints = new int[1];
+			Sash sash = new Sash(probe, SWT.VERTICAL);
+			sash.setBounds(100, 10, 4, 100);
+			sash.addPaintListener(new PaintListener() {
+				public void paintControl(PaintEvent e) {
+					if (e.width > 0 && e.height > 0) paints[0]++;
 				}
 			});
 			probe.open();
-			say("  info  pos before: " + OS.WinSendMsg(s.handle, OS.SBM_GETSPLITTERPOS, 0, 0));
-			OS.WinSendMsg(s.handle, OS.SBM_SETSPLITTERPOS, 140, 0);
-			while (display.readAndDispatch()) {}
-			say("  info  pos after (no windows): " + OS.WinSendMsg(s.handle, OS.SBM_GETSPLITTERPOS, 0, 0)
-					+ ", events: " + hits[0]);
-
-			say("  info  Selection events received: " + hits[0]
-					+ (got[0] != null ? ", last " + got[0] : ""));
-			/* The splitter notifies only on a user drag, not on SBM_SETSPLITTERPOS:
-			 * the Selection path is validated by the interactive part below. */
+			sash.update();
+			int before = paints[0];
+			sash.setSize(5, 80);
+			sash.update();
+			check(paints[0] > before, "resizing the bar sends SWT.Paint");
 		} finally {
 			probe.dispose();
 		}
@@ -144,9 +131,8 @@ public class SWT009_13 extends SWTTestCase {
 
 	void initComponents() {
 		sayObjective("Automatic checks");
-		checkClassRegistration();
 		checkSashes();
-		checkSelectionEvent();
+		checkPaint();
 		say("\n" + checks + " checks passed.\n");
 
 		sayObjective("Interactive: drag both sashes, the neighbour texts must resize");

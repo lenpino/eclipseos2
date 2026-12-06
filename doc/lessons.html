@@ -735,6 +735,67 @@ dllrname SWTP2049.DLL CPPRMI40=ECLPMI40</pre>
     <p>The release candidate is 64,411,947 bytes. Its SHA-256 is
     <code>2319eb44ee3944ff274a5311e6cf8a75707f376b3cee8c6fcc36d8bea1003ea4</code>.</p>
 
+    <h4 id="eclipse-213-remove-progress-runtime">Remove the unused eCo progress dependency</h4>
+
+    <p>The SWT <code>ProgressBar</code> creates the native PM
+    <kbd>WC_SLIDER</kbd> control (<kbd>PMWIN.H:260</kbd>) with
+    <kbd>SLS_READONLY</kbd> and <kbd>SLS_RIBBONSTRIP</kbd>
+    (<kbd>PMSTDDLG.H:1720</kbd> and <kbd>PMSTDDLG.H:1721</kbd>).
+    IBM <kbd>PM3.txt</kbd>, <em>SLM_SETSLIDERINFO - Remarks</em>,
+    describes the read-only slider as a progress indicator. The eCo
+    <kbd>progress.h</kbd> declares the separate progress dialog APIs
+    at lines 148, 180 and 197. The three JNI declarations had no
+    callers in the port or the 84 SDK JARs checked. Remove the
+    declarations, native wrappers, unused constants and link input.</p>
+
+    <p>A clean VisualAge and IBM Java build passed <kbd>SWT033_01</kbd>
+    (110 progress-bar checks) and <kbd>SWT009_13</kbd> (splitter) on
+    the VM with the packaged, runtime-renamed SWT DLL. LX inspection
+    showed that the rebuilt SWT library no longer imports
+    <kbd>PROGRESS.DLL</kbd>. The VM's <kbd>ETOOLBAR.DLL</kbd> has
+    no import of it either. The splitter still imports
+    <code>TBInitialize</code> from <kbd>ETOOLBAR.DLL</kbd>.</p>
+
+    <p>The updated 2.1.3 candidate replaces the SWT DLL, SWT JAR and
+    requirement text in <kbd>README-OS2.txt</kbd>. It passed ZIP
+    integrity verification and has a SHA-256 of
+    <code>9bce18d1b43262e135463bbebca6e8784298e65fda580008f9ce8b1fa6f4685a</code>.</p>
+
+    <h4 id="eclipse-213-native-sash">Replace the eCo splitter with a PM window</h4>
+
+    <p>The previous SWT DLL imported only <code>TBInitialize</code> from
+    <kbd>ETOOLBAR.DLL</kbd>. The eComStation <kbd>etoolbar_en.txt</kbd>
+    topics <em>TBInitialize</em> and <em>WC_ER_SPLITTER</em> describe
+    registration and pane management. <code>Sash</code> already tracked
+    the mouse itself. It now uses the PM window class registered by
+    <code>Display</code> and paints the bar with PM system colors
+    (<kbd>PMWIN.H:3282–3284</kbd>), following IBM <kbd>PM3.txt</kbd>,
+    <em>WM_PAINT - Examples</em>. The PM resize cursors are declared
+    in <kbd>PMWIN.H:3803–3804</kbd>.</p>
+
+    <p>The OS/2 VM test displayed <em>Sash (Presentation Manager)</em>;
+    both bars moved and reported drag and final selection events.
+    LX inspection of the resulting DLL showed that the only import
+    removed relative to the previous build was
+    <code>ETOOLBAR.TBInitialize</code>, and the only named export removed
+    was its JNI wrapper. The DLL also has no <kbd>PROGRESS.DLL</kbd> import.</p>
+
+    <p>The JAR from this test tree lacked four classes present in the
+    verified 2.1.3 JAR, including <code>StyledTextPrintOptions</code>.
+    The repository JAR uses the verified 2.1.3 JAR as its base and
+    replaces only the VM-compiled <code>Sash.class</code> and
+    <code>OS.class</code>. A ZIP comparison confirmed that all 405
+    entries remain present and that only those two entries changed.
+    Leo launched Eclipse from the existing desktop icon with this JAR
+    and DLL pair and confirmed that the workbench panes could be moved
+    and repainted correctly.</p>
+
+    <p>For release validation, run <kbd>SWT009_13</kbd> on OS/2
+    and inspect the rebuilt DLL with <kbd>lx_export.py --imports</kbd>.
+    Verify both orientations in the test, then open the workbench on a
+    system without the eCo runtime and resize the pane dividers. These
+    checks apply to a package rebuilt from the new sources.</p>
+
     <h2>Defects found and fixed</h2>
 
     <table>

@@ -19,8 +19,7 @@ import org.eclipse.swt.events.*;
 
 /**
  * Instances of the receiver represent a selectable user interface object
- * that allows the user to drag a rubber banded outline of the sash within
- * the parent control.
+ * that allows the user to drag the sash within the parent control.
  * <dl>
  * <dt><b>Styles:</b></dt>
  * <dd>HORIZONTAL, VERTICAL</dd>
@@ -35,22 +34,6 @@ import org.eclipse.swt.events.*;
  * </p>
  */
 public class Sash extends Control {
-/* 	boolean dragging;
-	int startX, startY, lastX, lastY;
-	final static int INCREMENT = 1;
-	final static int PAGE_INCREMENT = 9;
- */
-	static final int SplitterProc;
-        static final PSZ SplitterClass = new PSZ (OS.WC_ER_SPLITTER);
-	static {
-		OS.TBInitialize ();
-		CLASSINFO lpWndClass = new CLASSINFO ();
-		OS.WinQueryClassInfo (OS.NULLHANDLE, SplitterClass, lpWndClass);
-		SplitterProc = lpWndClass.pfnWindowProc;
-	}
-
-	/* Drag state: the eCS splitter is a container and does not report the
-	 * pointer displacement, so the tracking is done here (as in the Win32 port). */
 	boolean dragging;
 	int startX, startY, lastX, lastY;
 
@@ -122,7 +105,63 @@ public void addSelectionListener (SelectionListener listener) {
 
 int callWindowProc (int msg, int mp1, int mp2) {
 	if (handle == 0) return 0;
-	return OS.WinCallWindowProc(SplitterProc, handle, msg, mp1, mp2);
+	// Paint the bar before Control dispatches any SWT.Paint listeners.
+	if (msg == OS.WM_PAINT) {
+		paintSash ();
+		return 0;
+	}
+	return OS.WinDefWindowProc (handle, msg, mp1, mp2);
+}
+
+int defaultBackground () {
+	return OS.SYSCLR_BUTTONMIDDLE;
+}
+
+int findCursor () {
+	int cursor = super.findCursor ();
+	if (cursor != 0) return cursor;
+	int id = (style & SWT.HORIZONTAL) != 0 ? OS.SPTR_SIZENS : OS.SPTR_SIZEWE;
+	return OS.WinQuerySysPointer (OS.HWND_DESKTOP, id, false);
+}
+
+void paintSash () {
+	RECTL rect = new RECTL ();
+	if (!OS.WinQueryWindowRect (handle, rect)) return;
+	int paintPS = OS.WinBeginPaint (handle, OS.NULLHANDLE, null);
+	if (paintPS == 0) return;
+	try {
+		if (getDisplay ().hPalette == 0) {
+			OS.GpiCreateLogColorTable (paintPS, 0, OS.LCOLF_RGB, 0, 0, null);
+		}
+		drawBackground (paintPS, rect);
+		if ((style & SWT.HORIZONTAL) != 0) {
+			if (rect.yTop - rect.yBottom < 2) return;
+			int bottom = rect.yBottom;
+			rect.yBottom = rect.yTop - 1;
+			OS.WinFillRect (paintPS, rect, OS.SYSCLR_BUTTONLIGHT);
+			rect.yBottom = bottom;
+			rect.yTop = bottom + 1;
+		} else {
+			if (rect.xRight - rect.xLeft < 2) return;
+			int right = rect.xRight;
+			rect.xRight = rect.xLeft + 1;
+			OS.WinFillRect (paintPS, rect, OS.SYSCLR_BUTTONLIGHT);
+			rect.xLeft = right - 1;
+			rect.xRight = right;
+		}
+		OS.WinFillRect (paintPS, rect, OS.SYSCLR_BUTTONDARK);
+	} finally {
+		OS.WinEndPaint (paintPS);
+	}
+}
+
+MRESULT WM_SIZE (int mp1, int mp2) {
+	int width = resizeWidth, height = resizeHeight;
+	MRESULT result = super.WM_SIZE (mp1, mp2);
+	if (!isDisposed () && (width != resizeWidth || height != resizeHeight)) {
+		OS.WinInvalidateRect (handle, null, false);
+	}
+	return result;
 }
 
 static int checkStyle (int style) {
@@ -182,18 +221,12 @@ public void removeSelectionListener(SelectionListener listener) {
 	eventTable.unhook (SWT.DefaultSelection,listener);	
 }
 
-int widgetStyle () {
-	int bits = super.widgetStyle ();
-	if ((style & SWT.HORIZONTAL) != 0) return bits | OS.SBS_HSPLIT; 
-	return bits | OS.SBS_VSPLIT;
-}
-
 PSZ windowClass () {
-	return SplitterClass;
+	return getDisplay ().windowClass;
 }
 
 int windowProc () {
-	return SplitterProc;
+	return getDisplay ().windowProc;
 }
 
 int windowProc (int msg, int mp1, int mp2) {
@@ -235,21 +268,21 @@ int wmButton1Down (int mp1, int mp2) {
 	sendEvent (SWT.Selection, event);
 	if (isDisposed ()) return 1;
 	if (event.doit) {
-		dragging = true;
-		OS.WinSetCapture (OS.HWND_DESKTOP, handle);
+		dragging = OS.WinSetCapture (OS.HWND_DESKTOP, handle);
 	}
 	return 1;
 }
 
 int wmMouseMove (int mp1, int mp2) {
+	wmPointer (mp1, mp2);
 	Rectangle bounds = getBounds ();
 	Rectangle area = parent.getClientArea ();
 	int [] pt = pointInParent (mp1);
 	int newX = lastX, newY = lastY;
 	if ((style & SWT.VERTICAL) != 0) {
-		newX = Math.min (Math.max (0, pt [0] - startX), area.width - bounds.width);
+		newX = Math.max (0, Math.min (pt [0] - startX, area.width - bounds.width));
 	} else {
-		newY = Math.min (Math.max (0, pt [1] - startY), area.height - bounds.height);
+		newY = Math.max (0, Math.min (pt [1] - startY, area.height - bounds.height));
 	}
 	if (newX == lastX && newY == lastY) return 1;
 
