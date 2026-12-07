@@ -37,6 +37,7 @@ import org.eclipse.swt.events.*;
 public class MenuItem extends Item {
 	Menu parent, menu;
 	int id, accelerator;
+	boolean barTextSet;
 
 /**
  * Constructs a new instance of this class given its parent
@@ -646,6 +647,7 @@ public void setMenu (Menu menu) {
          * MM_REMOVEITEM, not MM_DELETEITEM: deleting an item destroys the window of its submenu,
          * which SWT still owns (it may be set again, or disposed later by Menu.releaseWidget)
          */
+        barTextSet = false;
         OS.WinSendMsg (hMenu, OS.MM_REMOVEITEM,  OS.MPFROM2SHORT ((short)idItem, (short)OS.FALSE), 0);
         int rc = OS.WinSendMsg (hMenu, OS.MM_INSERTITEM,  info, buffer);
 //        boolean success = OS.WinSendMsg (hMenu, OS.MM_SETITEM,  OS.MPFROM2SHORT ((short)0, (short)OS.TRUE), info);
@@ -685,13 +687,13 @@ public void setText (String string) {
 	checkWidget ();
 	if (string == null) error (SWT.ERROR_NULL_ARGUMENT);
 	if ((style & SWT.SEPARATOR) != 0) return;
+	if (barTextSet && string.equals (text)) return;
+	barTextSet = false;
+	PSZ buffer = new PSZ (patchMnemonics (string));
+	int rc = OS.WinSendMsg (parent.handle, OS.MM_SETITEMTEXT, (short) id, buffer);
+	if (rc != 1) error (SWT.ERROR_CANNOT_SET_TEXT);
 	super.setText (string);
-	int hMenu = parent.handle;
-	string = patchMnemonics(string);
-        PSZ buffer = new PSZ(string);
-        int rc = OS.WinSendMsg (hMenu, OS.MM_SETITEMTEXT,  (short)id, buffer);
-	if (rc != 1) 
-            error (SWT.ERROR_CANNOT_SET_TEXT);
+	barTextSet = (parent.style & SWT.BAR) != 0;
 	parent.redraw ();
 }
 

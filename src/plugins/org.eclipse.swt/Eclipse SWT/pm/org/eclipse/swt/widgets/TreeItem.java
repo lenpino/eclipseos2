@@ -588,8 +588,9 @@ void setRecordText (int hRecord, String string) {
 public void setText (String string) {
 	checkWidget ();
 	if (string == null) error (SWT.ERROR_NULL_ARGUMENT);
-	super.setText (string);
+	if (string.equals (text)) return;
 	setRecordText (handle, string);
+	super.setText (string);
 	parent.invalidateRecord (handle, OS.CMA_TEXTCHANGED);
 }
 

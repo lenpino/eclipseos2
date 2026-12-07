@@ -606,6 +606,77 @@ href="eclipseos2-xxe.css"
     activation cost also occurred with an empty Debug tree. The measured
     workloads do not justify changing repaint behavior before packaging.</p>
 
+    <p>In the subsequent VM test using a real Java breakpoint, the
+    sample starting in Java recorded 122 SWT main-menu frame update
+    requests and 17 Debug tree paint messages (551 ms of guest-clock
+    handler time). The sample starting with Debug already open
+    recorded 15 menu frame update requests and 18 tree paint messages
+    (about 970 ms). Neither sample queued a main-menu
+    <code>WM_PAINT</code> through the measured path. The menu requests
+    are calls from <code>Menu.redraw()</code> to update the frame
+    (<kbd>PMWIN.H:2688,2796</kbd> and IBM <kbd>PM3.txt</kbd>,
+    <em>WM_UPDATEFRAME (in Frame Controls) - Remarks</em>).
+    The Debug tree had two root items in the first sample and three
+    in the second, so the paint times do not isolate the cost of a
+    perspective switch. Both samples include work before the breakpoint
+    and while opening and updating the views.</p>
+
+    <p>The second probe captured two launches that both started in
+    Debug. It saw 16 and 20 tree paint messages, with no
+    <code>WM_SIZE</code> in either sample and 12 paints in each sample
+    occurring inside a synchronous SWT container mutation. The tree
+    received 37 and 35 text invalidations and 10 and 8 requests to
+    reposition records. The samples had one and two roots, respectively.
+    The source resubmits the native record text even when the label is
+    unchanged. IBM <kbd>PM3.txt</kbd>, <em>CM_INVALIDATERECORD Field -
+    fInvalidateRecord</em>, describes how <code>CMA_TEXTCHANGED</code>
+    rechecks the text dimensions and can cause repositioning and redraw.
+    The next comparison alternated the current behavior with skipping
+    unchanged labels in the same diagnostic installation. The baseline
+    recorded 37 text invalidations, of which 23 were for identical
+    labels. The optimized sample skipped 21 identical labels and sent
+    14 text invalidations. The tree received 19 and 18 paint messages,
+    respectively. The samples differed in the number of roots and
+    elapsed time, so these results establish fewer text submissions
+    and do not establish a comparable change in total repaint time.</p>
+
+    <p><code>TreeItem.setText()</code> now skips identical text after
+    normal argument validation. Changed text is installed in the native
+    record before updating the Java field, so a failed allocation
+    leaves the old Java label available for a retry. Changed labels
+    still send <code>CMA_TEXTCHANGED</code>. The standalone OS/2
+    regression used the released SWT JAR with only
+    <code>TreeItem.class</code> replaced. <kbd>SWT011_01</kbd>
+    passed all 141 checks on the VM.</p>
+
+    <p>Two automatic Java-to-Debug perspective changes recorded exactly
+    64 main-menu frame updates each: two insertions, two deletions, two
+    changed labels and 58 writes of the same label. The frame update calls
+    took about 4 ms per transition, and total switch times varied from
+    321 to 1902 ms. <code>MenuItem.setText()</code> now skips a repeated
+    menu-bar label after it has successfully submitted that label to PM.
+    It still submits the first label, and replacing a submenu invalidates
+    the remembered state because SWT removes and reinserts the native
+    item. See <kbd>PMWIN.H:2394</kbd> and IBM <kbd>PM3.txt</kbd>,
+    <em>MM_SETITEMTEXT - Remarks</em>. With the change, both repeated
+    perspective measurements recorded eight frame update requests, down
+    from 64, with switch times of 238 and 250 ms. The baseline timings
+    varied too widely to establish a speedup. <kbd>SWT025_01</kbd>
+    passed all 25 VM checks, including initial empty text, identical
+    labels and submenu replacement. Leo then opened Eclipse from the
+    existing desktop icon with a JAR containing the menu and tree changes
+    and reported a visible improvement in menu repainting. The interactive
+    check did not quantify a change in tree repainting.</p>
+
+    <p>For future repaint investigations, measure an isolated perspective
+    switch and the real debugger workflow separately. Start the counters
+    before the action. Keep the same open views and number of debug
+    launches when comparing variants. Count native update requests by
+    operation as well as delivered <code>WM_PAINT</code> messages, then
+    verify visible behavior from the desktop icon. Record counts and user
+    observations separately from timings when the guest clock shows high
+    run-to-run variability.</p>
+
     <h2 id="distribution-packaging">Packaging the Eclipse distribution</h2>
 
     <ol>

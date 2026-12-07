@@ -12,6 +12,7 @@
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.internal.pm.MENUITEM;
 import org.eclipse.swt.internal.pm.OS;
+import org.eclipse.swt.internal.pm.PSZ;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
@@ -65,12 +66,23 @@ public class SWT025_01 extends SWTTestCase {
 		return info;
 	}
 
+	String itemTextAt(Menu menu, int position) {
+		int id = OS.WinSendMsg(menu.handle, OS.MM_ITEMIDFROMPOSITION, position, 0);
+		PSZ buffer = new PSZ(128);
+		OS.WinSendMsg(menu.handle, OS.MM_QUERYITEMTEXT, OS.MPFROM2SHORT((short) id, (short) 128), buffer);
+		return buffer.toString();
+	}
+
 	void checkSetMenuNull(Shell s) {
 		saySubObjective("setMenu (null) keeps the submenu");
 		Menu bar = new Menu(s, SWT.BAR);
 		s.setMenuBar(bar);
 		MenuItem first = new MenuItem(bar, SWT.PUSH);
+		first.setText("");
+		check(itemTextAt(bar, 0).equals(""), "the first empty label replaces the native placeholder");
 		first.setText("First");
+		first.setText(new String("First"));
+		check(itemTextAt(bar, 0).equals("First"), "reapplying an identical label keeps the native text");
 		MenuItem cascade = new MenuItem(bar, SWT.CASCADE);
 		cascade.setText("File");
 		MenuItem last = new MenuItem(bar, SWT.PUSH);
@@ -106,6 +118,8 @@ public class SWT025_01 extends SWTTestCase {
 		check(alive(sub) && sub.getItems().length == 2 && sub.getParentItem() == null,
 				"replacing the submenu keeps the old one alive and detached");
 		check(itemAt(bar, 1).hwndSubMenu == other.handle, "PM: the cascade item points to the new submenu");
+		cascade.setText("File");
+		check(itemTextAt(bar, 1).equals("File"), "the same label can be reapplied after replacing the submenu");
 		s.setMenuBar(null);
 		bar.dispose();
 		check(other.isDisposed() && cascade.isDisposed(), "disposing the bar disposes its items and their submenus");
